@@ -96,7 +96,7 @@ Then edit `openclaw.json`. The only plugin setting is the output limit; sticker 
       "sticker-manager": {
         "enabled": true,
         "config": {
-          // "maxItems": 200                          // max stickers per call (1-500)
+          // "maxItems": 100                          // max stickers per call (1-500)
         }
       }
     }
@@ -104,7 +104,7 @@ Then edit `openclaw.json`. The only plugin setting is the output limit; sticker 
 }
 ```
 
-`config` may be left empty; `maxItems` defaults to 200. The `stickers` folder must exist inside each agent's OpenClaw workspace — that location comes from the host, not from this config, and the model cannot change it.
+`config` may be left empty; `maxItems` defaults to 100. The `stickers` folder must exist inside each agent's OpenClaw workspace — that location comes from the host, not from this config, and the model cannot change it.
 
 Config is read once at plugin registration, and the sticker library is scanned once when each agent's tool is created, so changing `maxItems` or a `stickers.json` requires an OpenClaw restart. Manifest bootstrap also runs at tool creation: a folder that gets its first images needs a restart to obtain an auto-generated `stickers.json`. Adding an image to a folder that already has a manifest has no effect until you add its name to that `stickers.json` (existing manifests are never auto-updated).
 
@@ -141,8 +141,8 @@ Log levels:
 | --- | --- |
 | debug | Every `sticker_list` call is traced step by step: start, filters, filtering, fallback, truncation; setup and the single library scan (authorization, scan complete, collection scan start/finish, manifest loading) happen when the tool is created. Middle steps log only their own values; agent and model are recorded once per call. Quiet by default — enable with `logging.level=debug` (or `OPENCLAW_LOG_LEVEL=debug`). |
 | info | Major stages: config resolved at registration, manifest bootstrap complete, plugin registered, and each successful `sticker_list` call with shown/found/truncated counts. Written to the file log at the default `info` level. |
-| warn | Invalid config value, unsafe collection or file name, unreadable or malformed `stickers.json`, missing/linked sticker file, sanitized filter, denied access. |
-| error | Agent stickers folder missing, not a directory or a symlink, tool execution failure, registration failure. |
+| warn | Invalid config value, unsafe collection or file name, unreadable or malformed `stickers.json`, missing/linked sticker file, sanitized filter, denied access, stickers folder that is a file or a symlink. |
+| error | Tool execution failure, registration failure. A missing stickers folder is an expected unconfigured state logged at debug. |
 
 During unit tests and direct calls, where no host logger exists, messages go to the console.
 

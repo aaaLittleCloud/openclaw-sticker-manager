@@ -67,10 +67,10 @@ const CTX = main.ctx;
 test('resolveConfig only resolves maxItems and clamps it', () => {
   assert.equal(resolveConfig({ maxItems: 9999 }).maxItems, 500);
   assert.equal(resolveConfig({ maxItems: 0 }).maxItems, 1);
-  assert.equal(resolveConfig({ maxItems: true }).maxItems, 200, 'boolean does not coerce to 1');
-  assert.equal(resolveConfig({ maxItems: null }).maxItems, 200, 'null falls back to default');
-  assert.equal(resolveConfig({ maxItems: '50' }).maxItems, 200, 'numeric string falls back');
-  assert.equal(resolveConfig().maxItems, 200);
+  assert.equal(resolveConfig({ maxItems: true }).maxItems, 100, 'boolean does not coerce to 1');
+  assert.equal(resolveConfig({ maxItems: null }).maxItems, 100, 'null falls back to default');
+  assert.equal(resolveConfig({ maxItems: '50' }).maxItems, 100, 'numeric string falls back');
+  assert.equal(resolveConfig().maxItems, 100);
   assert.deepEqual(Object.keys(resolveConfig()), ['maxItems'], 'config has exactly one field');
 });
 
@@ -170,7 +170,7 @@ test('symlinked stickers root and symlinked stickers.json are rejected', () => {
     const linkedRoot = path.join(tmp, 'linked-root');
     fs.symlinkSync(ws.root, linkedRoot, 'junction');
     assert.deepEqual(collectStickers(linkedRoot), []);
-    assert.ok(captured.error.some((m) => m.includes('stickers folder is a symlink')));
+    assert.ok(captured.warn.some((m) => m.includes('stickers folder is a symlink')));
 
     const manifestCollection = path.join(ws.root, 'linked-manifest');
     const outsideManifest = path.join(outside, 'outside-manifest.json');
@@ -281,21 +281,25 @@ test('sticker_list truncates at maxItems and guides when the workspace is empty'
 });
 
 test('collectStickers reports an unusable stickers root and returns no stickers', () => {
-  captured.error.length = 0;
+  captured.debug.length = 0;
+  captured.warn.length = 0;
 
   const missingRoot = path.join(tmp, 'no-such-stickers-root');
   assert.deepEqual(collectStickers(missingRoot), []);
-  assert.ok(captured.error.some((m) => m.includes('stickers folder does not exist') && m.includes(missingRoot)),
-    'missing root logged with path');
+  assert.ok(captured.debug.some((m) => m.includes('stickers folder does not exist') && m.includes(missingRoot)),
+    'missing root is an expected unconfigured state logged at debug with path');
+  assert.equal(captured.warn.some((m) => m.includes(missingRoot)), false, 'missing root does not warn');
 
   const fileRoot = path.join(tmp, 'root-is-a-file');
   write(fileRoot, 'not a directory');
   assert.deepEqual(collectStickers(fileRoot), []);
-  assert.ok(captured.error.some((m) => m.includes('stickers folder is not a directory') && m.includes(fileRoot)),
-    'non-directory root logged with path');
+  assert.ok(captured.warn.some((m) => m.includes('stickers folder is not a directory') && m.includes(fileRoot)),
+    'non-directory root logged with path at warn');
 
-  assert.ok(captured.error.every((m) => m.startsWith('sticker-manager:')), 'error log prefix present');
-  assert.ok(captured.error.every((m) => !m.includes('\n')), 'error log lines are single-line');
+  for (const level of [captured.debug, captured.warn]) {
+    assert.ok(level.every((m) => m.startsWith('sticker-manager:')), 'log prefix present');
+    assert.ok(level.every((m) => !m.includes('\n')), 'log lines are single-line');
+  }
 });
 
 test('errors are logged with the affected context', async () => {

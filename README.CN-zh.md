@@ -86,7 +86,7 @@ openclaw plugins inspect sticker-manager --runtime --json
       "sticker-manager": {
         "enabled": true,
         "config": {
-          // "maxItems": 200                          // 单次最多返回条数（1-500）
+          // "maxItems": 100                          // 单次最多返回条数（1-500）
         }
       }
     }
@@ -94,7 +94,7 @@ openclaw plugins inspect sticker-manager --runtime --json
 }
 ```
 
-`config` 可以留空；`maxItems` 默认是 200。`stickers` 目录必须建在每个 agent 的 OpenClaw 工作区里——这个位置来自宿主，不来自这里的配置，模型也无法修改它。
+`config` 可以留空；`maxItems` 默认是 100。`stickers` 目录必须建在每个 agent 的 OpenClaw 工作区里——这个位置来自宿主，不来自这里的配置，模型也无法修改它。
 
 配置在插件注册时读取一次，表情库在为每个 agent 创建工具时扫描一次，所以改 `maxItems` 或 `stickers.json` 后都需要重启 OpenClaw 才生效。清单补齐在创建工具时执行：一个目录第一次放入图片后，需要重启才会自动生成 `stickers.json`。往已有清单的目录里新增图片不会自动出现，需要你手动把文件名加进 `stickers.json`（已有清单不会被自动修改）。
 
@@ -125,8 +125,8 @@ node scripts/register-smoke.mjs         # 校验注册出的工具与调用路�
 | --- | --- |
 | debug | 每次 `sticker_list` 调用逐步记录：开始、过滤、过滤结果、回退、截断；准备工作和唯一一次表情库扫描（鉴权、扫描完成、合集扫描开始/结束、manifest 加载）在创建工具时记录。中间步骤只记自身数值，agent 与模型每次调用只记一次。默认不输出，用 `logging.level=debug`（或 `OPENCLAW_LOG_LEVEL=debug`）开启。 |
 | info | 重要阶段：注册时配置解析完成、清单补齐完成、插件注册完成、每次 `sticker_list` 成功调用（含 shown/found/truncated 计数）。默认 `info` 级别即写入日志文件。 |
-| warn | 配置值非法、合集名或文件名不安全、`stickers.json` 无法读取或格式错误、表情文件缺失或为链接、过滤词被清洗、访问被拒绝。 |
-| error | agent 的 stickers 目录不存在、不是目录或为符号链接、工具执行失败、插件注册失败。 |
+| warn | 配置值非法、合集名或文件名不安全、`stickers.json` 无法读取或格式错误、表情文件缺失或为链接、过滤词被清洗、访问被拒绝、stickers 目录是文件或符号链接。 |
+| error | 工具执行失败、插件注册失败。stickers 目录不存在属于「尚未配置」的正常状态，记在 debug 级别。 |
 
 单元测试和直接调用没有宿主 logger 时，日志输出到控制台。
 

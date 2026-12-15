@@ -19,7 +19,7 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 500,
-        "description": "Maximum number of stickers returned per tool call. Default: 200. Sticker folders live under each agent's own workspace at <workspace>/stickers/<collection>/."
+        "description": "Maximum number of stickers returned per tool call. Default: 100. Sticker folders live under each agent's own workspace at <workspace>/stickers/<collection>/."
       }
     }
   }

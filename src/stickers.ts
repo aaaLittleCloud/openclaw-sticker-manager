@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { logDebug, logInfo, logWarn, logError } from './logger.js';
+import { logDebug, logInfo, logWarn } from './logger.js';
 import { safeCollectionName, truncate } from './validate.js';
 
 /** One sticker file resolved to an absolute path plus user-facing metadata. */
@@ -126,20 +126,20 @@ export function listCollections(root: string): string[] {
   try {
     const stat = fs.lstatSync(root);
     if (stat.isSymbolicLink()) {
-      logError('stickers: stickers folder is a symlink', root);
+      logWarn('stickers: stickers folder is a symlink', root);
       return [];
     }
     if (!stat.isDirectory()) {
-      logError('stickers: stickers folder is not a directory', root);
+      logWarn('stickers: stickers folder is not a directory', root);
       return [];
     }
     names = fs.readdirSync(root);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException)?.code;
     if (code === 'ENOENT') {
-      logError('stickers: stickers folder does not exist', root);
+      logDebug('stickers: stickers folder does not exist', root);
     } else {
-      logError('stickers: cannot access stickers folder', root, error);
+      logWarn('stickers: cannot access stickers folder', root, error);
     }
     return [];
   }

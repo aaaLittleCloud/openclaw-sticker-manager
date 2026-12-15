@@ -6,7 +6,7 @@
  */
 import { logInfo, logWarn } from './logger.js';
 
-const DEFAULT_MAX_ITEMS = 200;
+const DEFAULT_MAX_ITEMS = 100;
 
 /** Full resolved config (sticker files live in each agent's workspace, not in plugin state). */
 export interface ResolvedConfig {
