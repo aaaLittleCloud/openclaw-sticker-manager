@@ -52,7 +52,7 @@ npm install
 npm run build
 npm pack
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.3.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.4.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```

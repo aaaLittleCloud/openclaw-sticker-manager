@@ -52,8 +52,8 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
   // Expose the granted collection names in the schema so the model can filter on the first call.
   const allowed = authorizeTool(ctx, config).collections;
   const collectionHint = allowed.length > 0
-    ? ` Available collections for this agent: ${allowed.join(', ')}.`
-    : ' No collections are configured for this agent.';
+    ? ` Your available collections: ${allowed.join(', ')}.`
+    : ' You have no available collections.';
   return {
     name: 'sticker_list',
     label: 'Sticker list',

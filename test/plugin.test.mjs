@@ -208,7 +208,7 @@ test('sticker_list filters by collection and query, and hides ungranted collecti
 test('sticker_list rejects agents without grants and sanitizes filter input', async () => {
   for (const ctx of [{ agentId: 'unconfigured' }, { sessionKey: 'discord:main' }, {}]) {
     const tool = createStickerTool(baseConfig(), ctx);
-    assert.match(tool.description, /No collections are configured for this agent\./);
+    assert.match(tool.description, /You have no available collections\./);
     const res = await tool.execute('c1', {});
     assert.equal(res.details.ok, false);
     assert.match(res.content[0].text, /no sticker collections are configured/i);
@@ -238,8 +238,8 @@ test('sticker_list truncates at maxItems and guides when collections are empty',
     resolveConfig({ stickersDir, agentCollections: { main: ['empty-collection'] } }),
     { agentId: 'main' },
   );
-  assert.match(emptyTool.description, /Available collections for this agent: empty-collection\./);
-  assert.match(emptyTool.parameters.properties.collection.description, /Available collections for this agent: empty-collection\./);
+  assert.match(emptyTool.description, /Your available collections: empty-collection\./);
+  assert.match(emptyTool.parameters.properties.collection.description, /Your available collections: empty-collection\./);
   assert.doesNotMatch(emptyTool.description, /expected directory layout/);
   const empty = await emptyTool.execute('c2', {});
   assert.equal(empty.details.ok, true);
