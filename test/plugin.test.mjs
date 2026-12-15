@@ -232,13 +232,17 @@ test('sticker_list truncates at maxItems and guides when collections are empty',
   assert.match(res.content[0].text, /truncated to 1 stickers/);
 
   write(path.join(stickersDir, 'empty-collection', 'stickers.json'), '{}');
-  const empty = await createStickerTool(
+  const emptyTool = createStickerTool(
     resolveConfig({ stickersDir, agentCollections: { main: ['empty-collection'] } }),
     { agentId: 'main' },
-  ).execute('c2', {});
+  );
+  assert.match(emptyTool.description, /expected directory layout and stickers\.json format/);
+  const empty = await emptyTool.execute('c2', {});
   assert.equal(empty.details.ok, true);
   assert.match(empty.content[0].text, /No sticker files found/);
-  assert.match(empty.content[0].text, /stickers\.json/);
+  assert.match(empty.content[0].text, /Expected layout: <stickersDir>\/<collection>\/stickers\.json/);
+  assert.match(empty.content[0].text, /File keys must use "\/" and must not contain "\.\."/);
+  assert.match(empty.content[0].text, /restart OpenClaw after changing config/);
 });
 
 test('collectStickers reports an unusable stickersDir and returns no stickers', () => {

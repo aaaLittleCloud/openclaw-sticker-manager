@@ -52,7 +52,7 @@ npm install
 npm run build
 npm pack
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.1.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.2.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```
@@ -93,7 +93,7 @@ openclaw plugins inspect sticker-manager --runtime --json
 | --- | --- |
 | `sticker_list` | 列出该 agent 被授权表情包的绝对路径、合集和说明。`collection` 精确筛选合集；`query` 按说明/合集/文件名关键词筛选。 |
 
-典型用法：模型想发表情包时先调用 `sticker_list`，挑一个合适的说明，再把返回的绝对路径传给自己的 `message` 工具发送。如果筛选条件没有匹配项，结果会明确提示并建议放宽合集或关键词；如果表情库为空，结果会给出配置指引。
+典型用法：模型想发表情包时先调用 `sticker_list`，挑一个合适的说明，再把返回的绝对路径传给自己的 `message` 工具发送。如果筛选条件没有匹配项，结果会明确提示并建议放宽合集或关键词；如果表情库为空，结果会给出目录结构和 `stickers.json` 格式说明。
 
 ## 5. 验证
 

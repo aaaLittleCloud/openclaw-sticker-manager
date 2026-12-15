@@ -39,6 +39,9 @@ function readOption(params: Record<string, unknown>, key: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+const SETUP_GUIDANCE =
+  '(No sticker files found.) Expected layout: <stickersDir>/<collection>/stickers.json plus the sticker files. Each collection name must be a single folder name; stickers.json maps relative file names to descriptions, e.g. {"1.gif":"Happy cat","nested/2.gif":{"description":"Waving"}}. File keys must use "/" and must not contain "..". Grant each collection name to this agent via agentCollections in openclaw.json; restart OpenClaw after changing config.';
+
 /** Reduce a model-supplied filter to one bounded single-line value. */
 function cleanFilter(value: string): string {
   return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120);
@@ -50,7 +53,7 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
     name: 'sticker_list',
     label: 'Sticker list',
     description:
-      "List the sticker collections available to this agent, with each sticker's absolute path and description. Call this before sending a sticker so you can pick the right file, then pass the absolute path to your message tool to send it. Use collection and query to narrow the list when it is long.",
+      "List the sticker collections available to this agent, with each sticker's absolute path and description. Call this before sending a sticker so you can pick the right file, then pass the absolute path to your message tool to send it. Use collection and query to narrow the list when it is long. If no stickers are configured, the result explains the expected directory layout and stickers.json format.",
     parameters: {
       type: 'object',
       properties: {
@@ -113,9 +116,7 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
           lines.push(`- collection=${s.collection} | desc=${s.description} | path=${s.absolutePath}`);
         }
         if (shown.length === 0 && stickers.length === 0) {
-          lines.push(
-            '(No sticker files found.) Create collection folders under the root shown above, put your images there, and add a stickers.json in each collection mapping file names to descriptions, e.g. {"1.gif":"Happy cat"}. Then grant the collection name to this agent via agentCollections in the plugin config.',
-          );
+          lines.push(SETUP_GUIDANCE);
         } else if (shown.length === 0) {
           lines.push('(No stickers matched the given filters.) Try a different collection or keyword.');
         } else {
