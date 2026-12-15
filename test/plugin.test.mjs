@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { resolveConfig } from '../src/config.ts';
 import { authorizeTool } from '../src/permissions.ts';
-import { collectStickers } from '../src/stickers.ts';
+import { collectStickers, bootstrapManifests, effectiveCollections } from '../src/stickers.ts';
 import { createStickerTool } from '../src/tools.ts';
 import { setLogger } from '../src/logger.ts';
 
@@ -259,8 +259,9 @@ test('sticker_list truncates at maxItems and guides when collections are empty',
     resolveConfig({ stickersDir, agentCollections: { main: ['empty-collection'] } }),
     { agentId: 'main' },
   );
-  assert.match(emptyTool.description, /Your available collections: empty-collection\./);
-  assert.match(emptyTool.parameters.properties.collection.description, /Your available collections: empty-collection\./);
+  assert.match(emptyTool.description, /You have no available collections\./,
+    'a collection with no usable image is not advertised');
+  assert.match(emptyTool.parameters.properties.collection.description, /You have no available collections\./);
   assert.doesNotMatch(emptyTool.description, /expected directory layout/);
   const empty = await emptyTool.execute('c2', {});
   assert.equal(empty.details.ok, true);
@@ -346,4 +347,62 @@ test('normal calls log each step at debug and each stage at info', async () => {
     assert.ok(level.every((m) => m.startsWith('sticker-manager:')), 'prefix present');
     assert.ok(level.every((m) => !m.includes('\n')), 'single-line');
   }
+});
+
+test('bootstrapManifests creates missing manifests only for folders with images', () => {
+  const root = path.join(tmp, 'bootstrap');
+  // Folder A: images but no manifest -> should be generated.
+  write(path.join(root, 'with-images', 'a.gif'));
+  write(path.join(root, 'with-images', 'b.png'));
+  write(path.join(root, 'with-images', 'note.txt'));
+  // Folder B: manifest exists -> must not be overwritten.
+  write(path.join(root, 'existing', 'x.gif'));
+  write(path.join(root, 'existing', 'stickers.json'), JSON.stringify({ 'x.gif': 'custom' }));
+  // Folder C: no images -> no manifest.
+  write(path.join(root, 'no-images', 'readme.txt'));
+  write(path.join(root, 'no-images', 'stickers.json'), '{}');
+
+  bootstrapManifests(resolveConfig({ stickersDir: root }));
+
+  const generated = JSON.parse(fs.readFileSync(path.join(root, 'with-images', 'stickers.json'), 'utf8'));
+  assert.deepEqual(Object.keys(generated).sort(), ['a.gif', 'b.png'], 'only image extensions listed');
+  assert.equal(generated['a.gif'], '', 'generated description is empty so it falls back to file name');
+  const preserved = JSON.parse(fs.readFileSync(path.join(root, 'existing', 'stickers.json'), 'utf8'));
+  assert.equal(preserved['x.gif'], 'custom', 'existing manifest never overwritten');
+  assert.equal(fs.existsSync(path.join(root, 'no-images', 'stickers.json')), true, 'pre-existing empty manifest left as-is');
+  assert.equal(fs.existsSync(path.join(root, 'no-images-only', 'stickers.json')), false);
+  write(path.join(root, 'empty-folder', '.keep'));
+  assert.equal(fs.existsSync(path.join(root, 'empty-folder', 'stickers.json')), false, 'empty folder gets no manifest');
+
+  // Generated manifest yields usable stickers with file-name fallback descriptions.
+  const cfg = resolveConfig({ stickersDir: root, agentCollections: { main: ['with-images'] } });
+  const entries = collectStickers(cfg, ['with-images']);
+  assert.equal(entries.length, 2);
+  assert.ok(entries.every((e) => e.description.length > 0), 'fallback description from file name');
+});
+
+test('bootstrapManifests is bounded and never throws on a broken root', () => {
+  const root = path.join(tmp, 'bootstrap-broken');
+  write(path.join(root, 'folder', 'pic.gif'));
+  bootstrapManifests(resolveConfig({ stickersDir: path.join(tmp, 'missing-root') }));
+  assert.equal(fs.existsSync(path.join(root, 'folder', 'stickers.json')), false);
+  const fileRoot = path.join(tmp, 'bootstrap-file-root');
+  write(fileRoot, 'not a dir');
+  bootstrapManifests(resolveConfig({ stickersDir: fileRoot }));
+});
+
+test('effectiveCollections returns only folders that yield an image sticker', () => {
+  const cfg = resolveConfig({ stickersDir, agentCollections: { main: ['cat-meme', 'daily', 'empty-collection'] } });
+  const effective = effectiveCollections(cfg, ['cat-meme', 'daily', 'empty-collection']);
+  assert.deepEqual(effective.sort(), ['cat-meme', 'daily'], 'empty collection excluded');
+  const tool = createStickerTool(cfg, CTX);
+  assert.match(tool.description, /Your available collections: cat-meme, daily\./);
+});
+
+test('keywords match description and file name but not collection name', async () => {
+  const tool = createStickerTool(baseConfig(), CTX);
+  const res = await tool.execute('kw', { keywords: ['cat-meme'] });
+  assert.equal(res.details.ok, true);
+  assert.match(res.content[0].text, /No stickers matched the given filters/,
+    'a collection name is not a keyword match');
 });

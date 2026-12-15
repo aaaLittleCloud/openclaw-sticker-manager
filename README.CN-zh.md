@@ -2,14 +2,14 @@
 
 一个 [OpenClaw](https://docs.openclaw.ai) 插件：把所有表情包合集集中放在一个指定目录，每个 agent 只能看到自己被授权的那些合集，让模型通过一个工具就能看到每个表情包的**绝对路径 + 说明**，再由模型用自己的 `message` 工具发送。
 
-> 插件**只读**你的目录，不会创建、复制、移动或删除任何表情包文件。文件的增减完全由你掌控。
+> 插件不会创建、复制、移动或删除任何表情包文件。唯一可能写入的是：当某个合集目录里已经有图片、但没有 `stickers.json` 时，插件会为它生成一个。表情包文件本身完全由你掌控。
 
 ## 1. 它做什么
 
 - 注册一个工具 `sticker_list`；每次调用都会做权限检查，未被授权任何合集的 agent 会收到明确拒绝结果。
 - 所有表情包都在配置的一个目录 `stickersDir` 下，每个子目录是一个合集（如「工作吐槽」）；合集就是分组。
-- 每个合集里有一个 `stickers.json`，记录文件名→说明的映射。
-- `openclaw.json` 里的 `agentCollections` 为每个 agent 授权合集名；没配置的 agent 什么都看不到。
+- 每个合集里有一个 `stickers.json`，记录文件名→说明的映射。插件注册时会为「已有图片但没有 `stickers.json`」的合集自动生成一个，把每张图片映射到空说明；已有的 `stickers.json` 不会被覆盖。
+- 只有真正含有可用图片的合集才会展示给模型。`openclaw.json` 里的 `agentCollections` 为每个 agent 授权合集名；没配置的 agent 什么都看不到。
 - 每条结果包含合集、说明、绝对路径。模型拿到路径后调用自己的 `message` 工具发送。
 
 ## 2. 你来准备文件
@@ -27,16 +27,18 @@ D:/stickers/                         <- stickersDir
     └── hi.gif
 ```
 
-把图片 / GIF 放进合集目录。只要是在 `stickers.json` 里列出且真实存在的文件都可以当表情；说明写清楚，模型才知道发哪个。
+把图片 / GIF 放进合集目录。你可以自己写 `stickers.json` 来详细说明，也可以只放图片：插件启动时会自动为含图片的目录生成缺失的 `stickers.json`，把每张图片映射到空说明（文件名会作为说明）。没有图片的目录不会生成清单，也不会展示给模型。
 
-### 2.2 写每个合集的 `stickers.json`
+自动生成的清单只识别这些图片扩展名：`.gif .png .jpg .jpeg .webp .bmp .svg .avif .apng .ico`。手写的 `stickers.json` 则任何文件类型都可以，只要在清单里且文件真实存在。
+
+### 2.2 写每个合集的 `stickers.json`（可选）
 
 键是相对合集目录的文件名（用 `/`，不能用 `..`），值是说明：
 
 ```json
 {
   "1.gif": "开心挥手",
-  "2.gif": { "description": "八条猫猫梗图" },
+  "2.gif": { "description": "点赞" },
   "nested/3.gif": "嵌套目录里的表情"
 }
 ```
@@ -65,7 +67,7 @@ npm install
 npm run build
 npm pack                       # -> openclaw-sticker-manager-<version>.tgz
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.7.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.8.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```
@@ -96,7 +98,7 @@ openclaw plugins inspect sticker-manager --runtime --json
 
 这些配置只能由你在 `openclaw.json` 里改，模型无法通过工具给自己提权或加合集。
 
-配置在插件注册时读取一次，所以改 `stickersDir`、`agentCollections` 或 `maxItems` 后需要重启 OpenClaw 才生效。`stickersDir` 下的图片和 `stickers.json` 则每次调用都重新读取，改动立即生效。
+配置在插件注册时读取一次，所以改 `stickersDir`、`agentCollections` 或 `maxItems` 后需要重启 OpenClaw 才生效。`stickers.json` 每次调用都重新读取，改完立即生效。清单补齐也只在注册时执行一次：一个目录第一次放入图片后，需要重启才会自动生成 `stickers.json`。往已有清单的目录里新增图片不会自动出现，需要你手动把文件名加进 `stickers.json`（已有清单不会被自动修改）。
 
 内置上限：最多 20 个 agent、每个 agent 最多 50 个合集、单个 `stickers.json` 最大 1MB。超出的条目会被丢弃并在日志里告警。
 
@@ -104,7 +106,7 @@ openclaw plugins inspect sticker-manager --runtime --json
 
 | 工具 | 用途 |
 | --- | --- |
-| `sticker_list` | 列出该 agent 被授权表情包的绝对路径、合集和说明。工具 schema 会直接列出该 agent 可用的合集名，模型第一次调用就能带上正确筛选。`collection` 精确筛选合集；`keywords` 是不区分大小写的字符串数组，按说明/合集/文件名匹配，**任一**关键词命中即保留，因此模型可以一次传多个同义词。 |
+| `sticker_list` | 列出该 agent 被授权表情包的绝对路径、合集和说明。工具 schema 只列出该 agent 真正含图片的合集名，模型第一次调用就能带上正确筛选。`collection` 精确筛选合集；`keywords` 是不区分大小写的字符串数组，按说明/文件名匹配，**任一**关键词命中即保留，因此模型可以一次传多个同义词。合集名不作为关键词匹配。 |
 
 典型用法：模型想发表情包时先调用 `sticker_list`，挑一个合适的说明，再把返回的绝对路径传给自己的 `message` 工具发送。如果筛选条件没有匹配项，结果会展示该 agent 可用表情包的一个样本（仍受 `maxItems` 上限约束），并提示模型补充更多关键词或同义词，或换一个合法的合集；如果表情库为空，结果会给出目录结构和 `stickers.json` 格式说明。
 
@@ -124,7 +126,7 @@ node scripts/register-smoke.mjs         # 校验注册出的工具与调用路�
 | 级别 | 典型原因 |
 | --- | --- |
 | debug | 每次 `sticker_list` 调用逐步记录：开始、鉴权、参数、扫描、过滤、截断、结果；合集扫描开始/结束与 manifest 加载。默认不输出，用 `logging.level=debug`（或 `OPENCLAW_LOG_LEVEL=debug`）开启。 |
-| info | 重要阶段：注册时配置解析完成、插件注册完成、每次 `sticker_list` 成功调用（含 shown/found/truncated 计数）。默认 `info` 级别即写入日志文件。 |
+| info | 重要阶段：注册时配置解析完成、清单补齐完成、插件注册完成、每次 `sticker_list` 成功调用（含 shown/found/truncated 计数）。默认 `info` 级别即写入日志文件。 |
 | warn | 配置值非法、合集名或文件名不安全、`stickers.json` 无法读取或格式错误、表情文件缺失或为链接、过滤词被清洗、访问被拒绝。 |
 | error | `stickersDir` 不存在或不是目录、工具执行失败、插件注册失败。 |
 
@@ -134,7 +136,7 @@ node scripts/register-smoke.mjs         # 校验注册出的工具与调用路�
 
 ## 7. 安全边界
 
-- 插件不写文件、不改配置，只做目录读取和路径解析。
+- 插件不改配置；除「为含图片的合集目录生成缺失的 `stickers.json`」外不写文件，且绝不覆盖已有清单。
 - 跳过符号链接；`stickers.json` 里的文件名会校验，任何路径都不能逃出所属合集目录。
 - 说明和模型传入的过滤词都会被压平为有长度上限的单行值。
 - 权限 fail-closed：拿不到可信 agentId 或没有被授权合集，工具直接拒绝。

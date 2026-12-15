@@ -5,9 +5,10 @@
  * send it. Pure JSON Schema + async execute; never throws; access checked fail-closed.
  */
 import type { ResolvedConfig } from './config.js';
-import { collectStickers } from './stickers.js';
+import { collectStickers, effectiveCollections } from './stickers.js';
 import { authorizeTool, describeModel, type AgentContextLike } from './permissions.js';
 import { logDebug, logInfo, logWarn, logError } from './logger.js';
+import { truncate } from './validate.js';
 
 interface ToolResult {
   content: Array<{ type: 'text'; text: string }>;
@@ -44,7 +45,7 @@ const SETUP_GUIDANCE =
 
 /** Reduce a model-supplied filter to one bounded single-line value. */
 function cleanFilter(value: string): string {
-  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120);
+  return truncate(value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim(), 120);
 }
 
 const MAX_KEYWORDS = 20;
@@ -66,16 +67,18 @@ function readKeywords(params: Record<string, unknown>): string[] {
 
 /** Factory form: agent identity comes from the trusted toolContext, never from model params. */
 export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike): AnyTool {
-  // Expose the granted collection names in the schema so the model can filter on the first call.
-  const allowed = authorizeTool(ctx, config).collections;
-  const collectionHint = allowed.length > 0
-    ? ` Your available collections: ${allowed.join(', ')}.`
+  // Advertise only collections that actually hold a usable image, so the model never filters on
+  // an empty folder. The list is derived from the trusted toolContext, never from model params.
+  const granted = authorizeTool(ctx, config).collections;
+  const available = effectiveCollections(config, granted);
+  const collectionHint = available.length > 0
+    ? ` Your available collections: ${available.join(', ')}.`
     : ' You have no available collections.';
   return {
     name: 'sticker_list',
     label: 'Sticker list',
     description:
-      "List the sticker collections available to this agent, with each sticker's absolute path and description. Call this before sending a sticker so you can pick the right file, then pass the absolute path to your message tool to send it. Use collection and keywords to narrow the list when it is long; keywords accepts several synonyms and matches any of them." + collectionHint,
+      "List stickers from the collections available to you, with each sticker's absolute path and description. Call this before sending a sticker so you can pick the right file, then pass the absolute path to your message tool to send it. Use collection and keywords to narrow the list when it is long; keywords accepts several synonyms and matches any of them." + collectionHint,
     parameters: {
       type: 'object',
       properties: {
@@ -86,7 +89,7 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
         keywords: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Case-insensitive keywords matched against description, collection and file name. A sticker matches if ANY keyword matches, so include synonyms (e.g. ["happy", "laugh", "joy"]). At most ' + MAX_KEYWORDS + ' keywords.',
+          description: 'Case-insensitive keywords matched against description and file name. A sticker matches if ANY keyword matches, so include synonyms (e.g. ["happy", "laugh", "joy"]). At most ' + MAX_KEYWORDS + ' keywords.',
         },
       },
       additionalProperties: false,
@@ -124,7 +127,7 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
         if (keywords.length > 0) {
           const needles = keywords.map((k) => k.toLowerCase());
           shown = shown.filter((s) => {
-            const haystack = `${s.description} ${s.collection} ${s.key}`.toLowerCase();
+            const haystack = `${s.description} ${s.key}`.toLowerCase();
             return needles.some((needle) => haystack.includes(needle));
           });
         }
@@ -154,7 +157,7 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
           lines.push(SETUP_GUIDANCE);
         } else if (noMatch) {
           lines.push(
-            `(No stickers matched the given filters.) Showing a sample of your available stickers; add more keywords or synonyms, or pick a different valid collection from: ${allowed.join(', ') || 'none'}.`,
+            `(No stickers matched the given filters.) Showing a sample of your available stickers; add more keywords or synonyms, or pick a different valid collection from: ${available.join(', ') || 'none'}.`,
           );
         } else {
           lines.push('Pass the absolute path above to your message tool to send that sticker.');

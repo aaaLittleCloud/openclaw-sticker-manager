@@ -5,7 +5,7 @@ An [OpenClaw](https://docs.openclaw.ai) plugin that stores sticker collections i
 > [!NOTE]
 > Chinese documentation: [README.CN-zh.md](README.CN-zh.md).
 
-> The plugin is **read-only** over your directories: it never creates, copies, moves or deletes a sticker file. You own the files entirely.
+> The plugin never creates, copies, moves or deletes a sticker file. The only thing it may write is a missing `stickers.json` inside a collection folder that already contains images. You own the sticker files entirely.
 
 ---
 
@@ -13,8 +13,8 @@ An [OpenClaw](https://docs.openclaw.ai) plugin that stores sticker collections i
 
 - Registers one tool, `sticker_list`. Access is checked on every call; an agent with no granted collections receives a clear denial.
 - All stickers live under one configured directory, `stickersDir`. Each subfolder is a collection (e.g. `work-reactions`); the collection name is the only grouping.
-- Each collection has a `stickers.json` mapping file names to descriptions.
-- `agentCollections` in `openclaw.json` grants collection names to each agent. Unconfigured agents see nothing.
+- Each collection has a `stickers.json` mapping file names to descriptions. At registration the plugin creates a missing `stickers.json` for any folder that already holds images, with each image mapped to an empty description. Existing manifests are never overwritten.
+- Only collections that actually contain a usable image are advertised to the model. `agentCollections` in `openclaw.json` grants collection names to each agent. Unconfigured agents see nothing.
 - Every result line carries collection, description and absolute path. The model passes the path to its `message` tool to send the sticker.
 
 ---
@@ -34,9 +34,11 @@ D:/stickers/                         <- stickersDir
     └── hi.gif
 ```
 
-Put image/GIF files into collection folders. Any file type is accepted as long as it is listed in `stickers.json` and exists as a real file; a description in `stickers.json` makes it clear to the model which sticker to send.
+Put image/GIF files into collection folders. You can write `stickers.json` yourself for custom descriptions, or just drop images in: at startup the plugin creates a missing `stickers.json` for any folder that contains images, listing each image with an empty description (the file name becomes the description). A folder with no images gets no manifest and is not shown to the model.
 
-### 2.2 Write each collection's `stickers.json`
+For the auto-generated manifest, image extensions are `.gif .png .jpg .jpeg .webp .bmp .svg .avif .apng .ico`. For a hand-written `stickers.json`, any file type is accepted as long as it is listed and exists as a real file.
+
+### 2.2 Write each collection's `stickers.json` (optional)
 
 Keys are file names relative to the collection folder (`/` separators, no `..`); values are descriptions:
 
@@ -75,7 +77,7 @@ npm install
 npm run build
 npm pack                       # -> openclaw-sticker-manager-<version>.tgz
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.7.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.8.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```
@@ -106,7 +108,7 @@ Then edit `openclaw.json`:
 
 These settings can only be changed by you in `openclaw.json`; the model cannot escalate through tools.
 
-Config is read once at plugin registration, so changes to `stickersDir`, `agentCollections` or `maxItems` require an OpenClaw restart. Files under `stickersDir` (images and `stickers.json`) are read on every call, so those changes take effect immediately.
+Config is read once at plugin registration, so changes to `stickersDir`, `agentCollections` or `maxItems` require an OpenClaw restart. `stickers.json` is re-read on every call, so editing a manifest takes effect immediately. Manifest bootstrap also runs only at registration: a folder that gets its first images needs a restart to obtain an auto-generated `stickers.json`. Adding an image to a folder that already has a manifest has no effect until you add its name to that `stickers.json` (existing manifests are never auto-updated).
 
 Built-in limits: 20 agents, 50 collections per agent, and a 1 MB `stickers.json` per collection. Entries beyond these limits are dropped with a warning in the log.
 
@@ -116,7 +118,7 @@ Built-in limits: 20 agents, 50 collections per agent, and a 1 MB `stickers.json`
 
 | Tool | Purpose |
 | --- | --- |
-| `sticker_list` | Lists this agent's granted stickers with absolute paths, collections and descriptions. The tool schema names this agent's available collections so the model can filter on the first call. `collection` for an exact collection match; `keywords` is a case-insensitive string array over description/collection/file name — a sticker matches if **any** keyword matches, so the model can pass several synonyms at once. |
+| `sticker_list` | Lists this agent's granted stickers with absolute paths, collections and descriptions. The tool schema names this agent's available collections (only those that actually contain an image) so the model can filter on the first call. `collection` for an exact collection match; `keywords` is a case-insensitive string array over description/file name — a sticker matches if **any** keyword matches, so the model can pass several synonyms at once. Collection names are not keyword matches. |
 
 Typical use: the model calls `sticker_list`, picks a suitable description, then calls its `message` tool with the returned absolute path to send the sticker. If filters match nothing, the result shows a sample of the agent's available stickers (still capped by `maxItems`) and tells the model to add more keywords or synonyms or use another valid collection; if the library is empty, it gives the folder layout and `stickers.json` format.
 
@@ -140,7 +142,7 @@ Log levels:
 | Level | Example reason |
 | --- | --- |
 | debug | Every `sticker_list` call is traced step by step: start, authorization, filters, scan, filtering, truncation, result; collection scan start/finish and manifest loading. Quiet by default — enable with `logging.level=debug` (or `OPENCLAW_LOG_LEVEL=debug`). |
-| info | Major stages: config resolved at registration, plugin registered, and each successful `sticker_list` call with shown/found/truncated counts. Written to the file log at the default `info` level. |
+| info | Major stages: config resolved at registration, manifest bootstrap complete, plugin registered, and each successful `sticker_list` call with shown/found/truncated counts. Written to the file log at the default `info` level. |
 | warn | Invalid config value, unsafe collection or file name, unreadable or malformed `stickers.json`, missing/linked sticker file, sanitized filter, denied access. |
 | error | `stickersDir` missing or not a directory, tool execution failure, registration failure. |
 
@@ -150,7 +152,7 @@ During unit tests and direct calls, where no host logger exists, messages go to 
 
 ## 7. Safety boundaries
 
-- The plugin writes no files and changes no config; it only reads directories and resolves paths.
+- The plugin changes no config. It reads directories and resolves paths; the only file it may write is a missing `stickers.json` in a collection folder that already holds images, and it never overwrites an existing one.
 - Symlinks are skipped and file names from `stickers.json` are validated, so no path can escape its collection folder.
 - Descriptions and model filters are reduced to bounded single-line values.
 - Access is fail-closed: without a trustworthy agentId or without granted collections, the tool refuses.
