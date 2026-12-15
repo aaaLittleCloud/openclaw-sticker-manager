@@ -49,17 +49,22 @@ function cleanFilter(value: string): string {
 
 /** Factory form: agent identity comes from the trusted toolContext, never from model params. */
 export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike): AnyTool {
+  // Expose the granted collection names in the schema so the model can filter on the first call.
+  const allowed = authorizeTool(ctx, config).collections;
+  const collectionHint = allowed.length > 0
+    ? ` Available collections for this agent: ${allowed.join(', ')}.`
+    : ' No collections are configured for this agent.';
   return {
     name: 'sticker_list',
     label: 'Sticker list',
     description:
-      "List the sticker collections available to this agent, with each sticker's absolute path and description. Call this before sending a sticker so you can pick the right file, then pass the absolute path to your message tool to send it. Use collection and query to narrow the list when it is long. If no stickers are configured, the result explains the expected directory layout and stickers.json format.",
+      "List the sticker collections available to this agent, with each sticker's absolute path and description. Call this before sending a sticker so you can pick the right file, then pass the absolute path to your message tool to send it. Use collection and query to narrow the list when it is long." + collectionHint,
     parameters: {
       type: 'object',
       properties: {
         collection: {
           type: 'string',
-          description: 'Only show stickers in this collection (case-insensitive exact match).',
+          description: 'Only show stickers in this collection (case-insensitive exact match).' + collectionHint,
         },
         query: {
           type: 'string',
