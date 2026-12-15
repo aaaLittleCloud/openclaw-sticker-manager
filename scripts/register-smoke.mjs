@@ -5,18 +5,19 @@ import path from 'node:path';
 import entry from '../dist/index.js';
 
 const tools = [];
-const stickersDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sticker-smoke-'));
-fs.mkdirSync(path.join(stickersDir, 'daily'), { recursive: true });
-fs.writeFileSync(path.join(stickersDir, 'daily', 'hi.gif'), '');
-fs.writeFileSync(path.join(stickersDir, 'daily', 'stickers.json'), JSON.stringify({ 'hi.gif': 'Daily hi' }));
+const workspaceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sticker-smoke-'));
+const root = path.join(workspaceDir, 'stickers');
+fs.mkdirSync(path.join(root, 'daily'), { recursive: true });
+fs.writeFileSync(path.join(root, 'daily', 'hi.gif'), '');
+fs.writeFileSync(path.join(root, 'daily', 'stickers.json'), JSON.stringify({ 'hi.gif': 'Daily hi' }));
 
 const api = {
-  pluginConfig: { stickersDir, agentCollections: { main: ['daily'] } },
+  pluginConfig: {},
   registrationMode: 'full',
   on: () => {},
   registerTool: (tool) => {
     if (typeof tool === 'function') {
-      const built = tool({ agentId: 'main', sessionKey: 'agent:main' });
+      const built = tool({ agentId: 'main', sessionKey: 'agent:main', workspaceDir });
       if (Array.isArray(built)) tools.push(...built);
       else if (built) tools.push(built);
     } else {
@@ -51,12 +52,29 @@ try {
 } catch (error) {
   console.error('RUNTIME SMOKE: sticker_list threw', error);
 }
-fs.rmSync(stickersDir, { recursive: true, force: true });
 
-if (toolsOk && toolOk && cliMetaOk) {
+// Fail-closed: a tool built without a workspace must deny access.
+let denyOk = false;
+try {
+  let deniedTool;
+  const denyApi = {
+    pluginConfig: {},
+    registrationMode: 'full',
+    on: () => {},
+    registerTool: (tool) => { deniedTool = typeof tool === 'function' ? tool({ agentId: 'main' }) : tool; },
+  };
+  entry.register(denyApi);
+  const res = await deniedTool.execute('smoke-deny', {});
+  denyOk = res?.details?.ok === false && /No sticker workspace/.test(res.content[0].text);
+} catch (error) {
+  console.error('DENY SMOKE: failed', error);
+}
+fs.rmSync(workspaceDir, { recursive: true, force: true });
+
+if (toolsOk && toolOk && cliMetaOk && denyOk) {
   console.log('SMOKE: PASS');
   process.exit(0);
 } else {
-  console.error('SMOKE: FAIL', { toolsOk, toolOk, cliMetaOk, names });
+  console.error('SMOKE: FAIL', { toolsOk, toolOk, cliMetaOk, denyOk, names });
   process.exit(1);
 }

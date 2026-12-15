@@ -1,17 +1,21 @@
 /**
- * openclaw-sticker-manager — agent identity and per-agent collection grants (fail-closed).
+ * openclaw-sticker-manager — agent identity and workspace resolution (fail-closed).
  *
- * Tool identity always comes from the host's trusted toolContext, never from model parameters.
- * The collection grants come from the user-managed config; a model cannot edit them through tools.
+ * Tool identity and workspace always come from the host's trusted toolContext, never from model
+ * parameters. Each agent can only see the stickers folder inside its own workspace.
  */
-import type { ResolvedConfig } from './config.js';
+import path from 'node:path';
 
-/** Minimal context: identity for the gate and model metadata for diagnostics. */
+/** Minimal context: identity and workspace for the gate, model metadata for diagnostics. */
 export interface AgentContextLike {
   agentId?: string;
   sessionKey?: string;
+  workspaceDir?: string;
   activeModel?: { provider?: string; modelId?: string; modelRef?: string };
 }
+
+/** Folder name, inside the agent workspace, that holds the collection folders. */
+const STICKERS_FOLDER = 'stickers';
 
 /** One-line model label from host-supplied metadata; only for diagnostics, never access control. */
 export function describeModel(ctx: AgentContextLike): string {
@@ -35,19 +39,23 @@ function resolveAgentIdStrict(ctx: AgentContextLike): string | undefined {
   return undefined;
 }
 
-/** Access decision: which collection folders this agent may see. Empty means no access. */
-export interface CollectionDecision {
+/** Access decision: the absolute stickers root inside this agent's workspace. */
+export interface AccessDecision {
   allowed: boolean;
   agentId?: string;
-  collections: string[];
+  /** Absolute path to <workspaceDir>/stickers, present only when access is allowed. */
+  root?: string;
 }
 
-/** Fail-closed gate: a trustworthy agentId plus at least one configured collection is required. */
-export function authorizeTool(ctx: AgentContextLike, config: ResolvedConfig): CollectionDecision {
+/**
+ * Fail-closed gate: a trustworthy agentId and a non-empty host-supplied workspace are required.
+ * The root is derived only from trusted context; a model cannot point the tool at another folder.
+ */
+export function authorizeTool(ctx: AgentContextLike): AccessDecision {
   const agentId = resolveAgentIdStrict(ctx);
-  if (!agentId) return { allowed: false, collections: [] };
-  const collections = Object.prototype.hasOwnProperty.call(config.agentCollections, agentId)
-    ? config.agentCollections[agentId]
-    : [];
-  return { allowed: collections.length > 0, agentId, collections };
+  if (!agentId) return { allowed: false };
+  const workspace = typeof ctx.workspaceDir === 'string' ? ctx.workspaceDir.trim() : '';
+  if (workspace === '') return { allowed: false, agentId };
+  const root = path.resolve(workspace, STICKERS_FOLDER);
+  return { allowed: true, agentId, root };
 }

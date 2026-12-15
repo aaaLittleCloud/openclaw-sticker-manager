@@ -1,16 +1,16 @@
 /**
  * openclaw-sticker-manager — sticker collection reader with bounded manifest bootstrap.
  *
- * The user owns all sticker files. The plugin resolves absolute paths and never creates, copies,
- * moves or deletes a sticker file. At registration it may create a missing stickers.json for a
- * collection that already contains images; it never overwrites an existing manifest.
+ * The user owns all sticker files under <agent workspace>/stickers. The plugin resolves absolute
+ * paths and never creates, copies, moves or deletes a sticker file. At tool creation it may create
+ * a missing stickers.json for a collection that already contains images; it never overwrites an
+ * existing manifest.
  *
- * Layout: <stickersDir>/<collection>/stickers.json maps file names to descriptions, e.g.
+ * Layout: <workspace>/stickers/<collection>/stickers.json maps file names to descriptions, e.g.
  * { "1.gif": "happy cat", "2.gif": { "description": "..." } }.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ResolvedConfig } from './config.js';
 import { logDebug, logInfo, logWarn, logError } from './logger.js';
 import { safeCollectionName, truncate } from './validate.js';
 
@@ -39,6 +39,24 @@ const IMAGE_EXTENSIONS = new Set([
 /** True when a file name has a recognized image extension. */
 function isImageFile(name: string): boolean {
   return IMAGE_EXTENSIONS.has(path.extname(name).toLowerCase());
+}
+
+/** Check that no component from root to target is a symlink. */
+function isPlainInside(root: string, target: string, wantFile: boolean): boolean {
+  const relative = path.relative(root, target);
+  if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) return false;
+  let cursor = root;
+  for (const part of relative.split(path.sep)) {
+    cursor = path.join(cursor, part);
+    try {
+      const stat = fs.lstatSync(cursor);
+      if (stat.isSymbolicLink()) return false;
+      if (cursor === target && !(wantFile ? stat.isFile() : stat.isDirectory())) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** List a collection directory's direct image files, skipping links and hidden entries. */
@@ -100,36 +118,52 @@ function bootstrapManifest(root: string, collection: string): boolean {
 }
 
 /**
- * At registration, create a missing stickers.json for every immediate collection folder that
- * contains image files. All failures are logged and swallowed; registration continues.
+ * List the collection folders directly under a stickers root. Skips hidden entries, unsafe names,
+ * symlinks and non-directories. Returns an empty list for a missing or unusable root.
  */
-export function bootstrapManifests(config: ResolvedConfig): void {
-  const root = path.resolve(config.stickersDir);
+export function listCollections(root: string): string[] {
   let names: string[];
   try {
     const stat = fs.lstatSync(root);
     if (stat.isSymbolicLink()) {
-      logWarn('stickers: stickersDir is a symlink; skipping manifest bootstrap', root);
-      return;
+      logError('stickers: stickers folder is a symlink', root);
+      return [];
     }
     if (!stat.isDirectory()) {
-      logWarn('stickers: stickersDir is not a directory; skipping manifest bootstrap', root);
-      return;
+      logError('stickers: stickers folder is not a directory', root);
+      return [];
     }
     names = fs.readdirSync(root);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException)?.code;
     if (code === 'ENOENT') {
-      logWarn('stickers: stickersDir does not exist; skipping manifest bootstrap', root);
+      logError('stickers: stickers folder does not exist', root);
     } else {
-      logWarn('stickers: cannot scan stickersDir for manifest bootstrap', root, error);
+      logError('stickers: cannot access stickers folder', root, error);
     }
-    return;
+    return [];
   }
-  let created = 0;
+  const collections: string[] = [];
   for (const name of names) {
-    if (name.startsWith('.')) continue;
-    if (bootstrapManifest(root, name)) created += 1;
+    if (name.startsWith('.') || !safeCollectionName(name)) continue;
+    const dir = path.join(root, name);
+    if (!isPlainInside(root, dir, false)) {
+      logWarn('stickers: skipped linked or non-directory collection folder', dir);
+      continue;
+    }
+    collections.push(name);
+  }
+  return collections.sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * Create a missing stickers.json for every collection folder that contains image files. All
+ * failures are logged and swallowed so the scan continues.
+ */
+export function bootstrapManifests(root: string): void {
+  let created = 0;
+  for (const collection of listCollections(root)) {
+    if (bootstrapManifest(root, collection)) created += 1;
   }
   logInfo(`stickers: manifest bootstrap complete; created=${created}`);
 }
@@ -151,24 +185,6 @@ function safeFileKey(raw: string): string | undefined {
   const parts = s.split('/');
   if (parts.some((p) => p === '' || p === '.' || p === '..')) return undefined;
   return parts.join('/');
-}
-
-/** Check that no component from root to target is a symlink. */
-function isPlainInside(root: string, target: string, wantFile: boolean): boolean {
-  const relative = path.relative(root, target);
-  if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) return false;
-  let cursor = root;
-  for (const part of relative.split(path.sep)) {
-    cursor = path.join(cursor, part);
-    try {
-      const stat = fs.lstatSync(cursor);
-      if (stat.isSymbolicLink()) return false;
-      if (cursor === target && !(wantFile ? stat.isFile() : stat.isDirectory())) return false;
-    } catch {
-      return false;
-    }
-  }
-  return true;
 }
 
 /** Read a collection manifest. A missing or unusable file yields no stickers. */
@@ -254,31 +270,11 @@ function readCollection(root: string, collection: string): StickerEntry[] {
   return entries;
 }
 
-/** Collect stickers from the allowed collections, sorted by collection then relative key. */
-export function collectStickers(config: ResolvedConfig, allowedCollections: string[]): StickerEntry[] {
-  const root = path.resolve(config.stickersDir);
-  logDebug(`stickers: scan start; root=${root} allowed=${allowedCollections.length}`);
-  try {
-    const stat = fs.lstatSync(root);
-    if (stat.isSymbolicLink()) {
-      logError('stickers: stickersDir is a symlink', root);
-      return [];
-    }
-    if (!stat.isDirectory()) {
-      logError('stickers: stickersDir is not a directory', root);
-      return [];
-    }
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException)?.code;
-    if (code === 'ENOENT') {
-      logError('stickers: stickersDir does not exist', root);
-    } else {
-      logError('stickers: cannot access stickersDir', root, error);
-    }
-    return [];
-  }
+/** Collect stickers from all collections under a stickers root, sorted by collection then key. */
+export function collectStickers(root: string): StickerEntry[] {
+  logDebug(`stickers: scan start; root=${root}`);
   const stickers: StickerEntry[] = [];
-  for (const collection of allowedCollections) {
+  for (const collection of listCollections(root)) {
     stickers.push(...readCollection(root, collection));
   }
   stickers.sort((a, b) => {

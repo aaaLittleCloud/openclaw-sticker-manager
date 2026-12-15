@@ -1,35 +1,40 @@
 # StickerManager
 
-一个 [OpenClaw](https://docs.openclaw.ai) 插件：把所有表情包合集集中放在一个指定目录，每个 agent 只能看到自己被授权的那些合集，让模型通过一个工具就能看到每个表情包的**绝对路径 + 说明**，再由模型用自己的 `message` 工具发送。
+一个 [OpenClaw](https://docs.openclaw.ai) 插件：从**每个 agent 自己的工作区**读取表情包合集，让模型通过一个工具就能看到每个表情包的**绝对路径 + 说明**，再由模型用自己的 `message` 工具发送。每个 agent 只能看到自己工作区里的表情包。
 
 > 插件不会创建、复制、移动或删除任何表情包文件。唯一可能写入的是：当某个合集目录里已经有图片、但没有 `stickers.json` 时，插件会为它生成一个。表情包文件本身完全由你掌控。
 
 ## 1. 它做什么
 
-- 注册一个工具 `sticker_list`；为 agent 创建工具时做权限检查，未被授权任何合集的 agent 每次调用都会收到明确拒绝结果。
-- 所有表情包都在配置的一个目录 `stickersDir` 下，每个子目录是一个合集（如「工作吐槽」）；合集就是分组。
-- 每个合集里有一个 `stickers.json`，记录文件名→说明的映射。插件注册时会为「已有图片但没有 `stickers.json`」的合集自动生成一个，把每张图片映射到空说明；已有的 `stickers.json` 不会被覆盖。
-- 只有真正含有可用图片的合集才会展示给模型。`openclaw.json` 里的 `agentCollections` 为每个 agent 授权合集名；没配置的 agent 什么都看不到。
+- 注册一个工具 `sticker_list`；为 agent 创建工具时做权限检查，拿不到可用工作区的 agent 每次调用都会收到明确拒绝结果。
+- 表情包放在 `<agent 工作区>/stickers/` 下，每个子目录是一个合集（如「工作吐槽」）；合集就是分组。工作区由 OpenClaw 的可信工具上下文提供——没有全局目录配置，也没有 per-agent 白名单。
+- 每个合集里有一个 `stickers.json`，记录文件名→说明的映射。创建工具时插件会为「已有图片但没有 `stickers.json`」的合集自动生成一个，把每张图片映射到空说明；已有的 `stickers.json` 不会被覆盖。
 - 每条结果包含合集、说明、绝对路径。模型拿到路径后调用自己的 `message` 工具发送。
 
 ## 2. 你来准备文件
 
-### 2.1 在指定目录下建合集
+### 2.1 在每个 agent 的工作区里建 stickers 目录
+
+在 OpenClaw 里找到该 agent 的工作区目录（也就是 OpenClaw 作为这个 agent 工作目录的那个目录）。在里面建一个 `stickers` 文件夹，再按合集建子文件夹：
 
 ```
-D:/stickers/                         <- stickersDir
-├── 工作吐槽/
-│   ├── stickers.json                <- 文件名 → 说明
-│   ├── 1.gif
-│   └── 2.gif
-└── 日常/
-    ├── stickers.json
-    └── hi.gif
+<agent 工作区>/
+├── stickers/
+│   ├── 工作吐槽/
+│   │   ├── stickers.json                <- 文件名 → 说明
+│   │   ├── 1.gif
+│   │   └── 2.gif
+│   └── 日常/
+│       ├── stickers.json
+│       └── hi.gif
+└── ... 该 agent 的其他文件
 ```
 
-把图片 / GIF 放进合集目录。你可以自己写 `stickers.json` 来详细说明，也可以只放图片：插件启动时会自动为含图片的目录生成缺失的 `stickers.json`，把每张图片映射到空说明（文件名会作为说明）。没有图片的目录不会生成清单，也不会展示给模型。
+把图片 / GIF 放进合集目录。你可以自己写 `stickers.json` 来详细说明，也可以只放图片：插件会为含图片的目录生成缺失的 `stickers.json`，把每张图片映射到空说明（文件名会作为说明）。没有图片的目录不会生成清单，也不会展示给模型。
 
 自动生成的清单只识别这些图片扩展名：`.gif .png .jpg .jpeg .webp .bmp .svg .avif .apng .ico`。手写的 `stickers.json` 则任何文件类型都可以，只要在清单里且文件真实存在。
+
+每个 agent 只能看到自己 `<工作区>/stickers/` 里的内容。不同 agent 可以放完全不同的表情包，无需任何配置。
 
 ### 2.2 写每个合集的 `stickers.json`（可选）
 
@@ -45,7 +50,7 @@ D:/stickers/                         <- stickersDir
 
 值可以是字符串，也可以是带 `description` 的对象。列出了但文件不存在的条目会被跳过并记录日志。表情库在为该 agent 创建工具时扫描一次，因此修改 `stickers.json` 后需要重启 OpenClaw 才生效。
 
-## 3. 安装与授权
+## 3. 安装与配置
 
 需要 Node.js ≥ 24.16.0（<25）或 ≥ 26.1.0，OpenClaw ≥ 2026.11.5。
 
@@ -67,12 +72,12 @@ npm install
 npm run build
 npm pack                       # -> openclaw-sticker-manager-<version>.tgz
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.8.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-0.2.0.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```
 
-然后编辑 `openclaw.json`：
+然后编辑 `openclaw.json`。插件只有一个设置项（返回条数上限）；表情包目录**不在这里配置**：
 
 ```json5
 {
@@ -81,11 +86,6 @@ openclaw plugins inspect sticker-manager --runtime --json
       "sticker-manager": {
         "enabled": true,
         "config": {
-          "stickersDir": "D:/stickers",              // 所有合集所在的绝对路径
-          "agentCollections": {                       // 每个 agent 可看的合集
-            "main": ["工作吐槽", "日常"],
-            "other": ["日常"]
-          },
           // "maxItems": 200                          // 单次最多返回条数（1-500）
         }
       }
@@ -94,19 +94,17 @@ openclaw plugins inspect sticker-manager --runtime --json
 }
 ```
 
-`stickersDir` 默认是 `$OPENCLAW_STATE_DIR/stickers`（未设置环境变量时为 `~/.openclaw/stickers`）。`agentCollections` 默认是空的——不授权就谁都看不到。
+`config` 可以留空；`maxItems` 默认是 200。`stickers` 目录必须建在每个 agent 的 OpenClaw 工作区里——这个位置来自宿主，不来自这里的配置，模型也无法修改它。
 
-这些配置只能由你在 `openclaw.json` 里改，模型无法通过工具给自己提权或加合集。
+配置在插件注册时读取一次，表情库在为每个 agent 创建工具时扫描一次，所以改 `maxItems` 或 `stickers.json` 后都需要重启 OpenClaw 才生效。清单补齐在创建工具时执行：一个目录第一次放入图片后，需要重启才会自动生成 `stickers.json`。往已有清单的目录里新增图片不会自动出现，需要你手动把文件名加进 `stickers.json`（已有清单不会被自动修改）。
 
-配置在插件注册时读取一次，表情库在为每个 agent 创建工具时扫描一次，所以改 `stickersDir`、`agentCollections`、`maxItems` 或 `stickers.json` 后都需要重启 OpenClaw 才生效。清单补齐也只在注册时执行一次：一个目录第一次放入图片后，需要重启才会自动生成 `stickers.json`。往已有清单的目录里新增图片不会自动出现，需要你手动把文件名加进 `stickers.json`（已有清单不会被自动修改）。
-
-内置上限：最多 20 个 agent、每个 agent 最多 50 个合集、单个 `stickers.json` 最大 1MB。超出的条目会被丢弃并在日志里告警。
+内置上限：单个 `stickers.json` 最大 1MB。超限的清单会被跳过并在日志里告警。
 
 ## 4. 模型工具
 
 | 工具 | 用途 |
 | --- | --- |
-| `sticker_list` | 列出该 agent 被授权表情包的绝对路径、合集和说明。工具 schema 只列出该 agent 真正含图片的合集名，模型第一次调用就能带上正确筛选。`collection` 精确筛选合集；`keywords` 是不区分大小写的字符串数组，按说明/文件名匹配，**任一**关键词命中即保留，因此模型可以一次传多个同义词。合集名不作为关键词匹配。 |
+| `sticker_list` | 列出该 agent 工作区表情包的绝对路径、合集和说明。工具 schema 只列出该 agent 真正含表情的合集名，模型第一次调用就能带上正确筛选。`collection` 精确筛选合集；`keywords` 是不区分大小写的字符串数组，按说明/文件名匹配，**任一**关键词命中即保留，因此模型可以一次传多个同义词。合集名不作为关键词匹配。 |
 
 典型用法：模型想发表情包时先调用 `sticker_list`，挑一个合适的说明，再把返回的绝对路径传给自己的 `message` 工具发送。如果筛选条件没有匹配项，结果会展示该 agent 可用表情包的一个样本（仍受 `maxItems` 上限约束），并提示模型补充更多关键词或同义词，或换一个合法的合集；如果表情库为空，结果会给出目录结构和 `stickers.json` 格式说明。
 
@@ -119,7 +117,7 @@ node scripts/register-smoke.mjs         # 校验注册出的工具与调用路�
 
 ## 6. 日志
 
-所有日志通过 `api.logger` 写入宿主日志，统一以 `sticker-manager:` 开头，消息会标明涉及的 agent、合集、文件和具体值。工具层日志还会带上发起请求的模型 id（`agent=… model=<provider>/<modelId>`），取自宿主可信的 `activeModel` 元数据；宿主未提供时显示 `<unknown-model>`。插件不会向宿主抛异常：注册失败和工具执行错误都会被捕获、记录，并以工具结果返回。
+所有日志通过 `api.logger` 写入宿主日志，统一以 `sticker-manager:` 开头，消息会标明涉及的 agent、工作区、合集、文件和具体值。工具层日志还会带上发起请求的模型 id（`agent=… model=<provider>/<modelId>`），取自宿主可信的 `activeModel` 元数据；宿主未提供时显示 `<unknown-model>`。插件不会向宿主抛异常：注册失败和工具执行错误都会被捕获、记录，并以工具结果返回。
 
 日志级别：
 
@@ -128,7 +126,7 @@ node scripts/register-smoke.mjs         # 校验注册出的工具与调用路�
 | debug | 每次 `sticker_list` 调用逐步记录：开始、过滤、过滤结果、回退、截断；准备工作和唯一一次表情库扫描（鉴权、扫描完成、合集扫描开始/结束、manifest 加载）在创建工具时记录。中间步骤只记自身数值，agent 与模型每次调用只记一次。默认不输出，用 `logging.level=debug`（或 `OPENCLAW_LOG_LEVEL=debug`）开启。 |
 | info | 重要阶段：注册时配置解析完成、清单补齐完成、插件注册完成、每次 `sticker_list` 成功调用（含 shown/found/truncated 计数）。默认 `info` 级别即写入日志文件。 |
 | warn | 配置值非法、合集名或文件名不安全、`stickers.json` 无法读取或格式错误、表情文件缺失或为链接、过滤词被清洗、访问被拒绝。 |
-| error | `stickersDir` 不存在或不是目录、工具执行失败、插件注册失败。 |
+| error | agent 的 stickers 目录不存在、不是目录或为符号链接、工具执行失败、插件注册失败。 |
 
 单元测试和直接调用没有宿主 logger 时，日志输出到控制台。
 
@@ -137,10 +135,10 @@ node scripts/register-smoke.mjs         # 校验注册出的工具与调用路�
 ## 7. 安全边界
 
 - 插件不改配置；除「为含图片的合集目录生成缺失的 `stickers.json`」外不写文件，且绝不覆盖已有清单。
-- 跳过符号链接；`stickers.json` 里的文件名会校验，任何路径都不能逃出所属合集目录。
+- 跳过符号链接；`stickers.json` 里的文件名会校验，任何路径都不能逃出所属合集目录或 agent 工作区。
 - 说明和模型传入的过滤词都会被压平为有长度上限的单行值。
-- 权限 fail-closed：拿不到可信 agentId 或没有被授权合集，工具直接拒绝。
-- 身份只来自宿主的 toolContext，模型参数无法伪造 agent id 或给自己加合集。
+- 权限 fail-closed：拿不到可信 agentId 或宿主提供的工作区，工具直接拒绝。
+- 身份和工作区只来自宿主的 toolContext，模型参数无法伪造 agent id，也无法把工具指向别的工作区。
 
 ## License
 
