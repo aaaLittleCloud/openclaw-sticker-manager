@@ -12,7 +12,7 @@ An [OpenClaw](https://docs.openclaw.ai) plugin that stores sticker collections i
 ## 1. What it does
 
 - Registers one tool, `sticker_list`. Access is checked on every call; an agent with no granted collections receives a clear denial.
-- All stickers live under one configured directory, `stickersDir`. Each subfolder is a collection (e.g. `cat-meme`); the collection name is the only grouping.
+- All stickers live under one configured directory, `stickersDir`. Each subfolder is a collection (e.g. `work-reactions`); the collection name is the only grouping.
 - Each collection has a `stickers.json` mapping file names to descriptions.
 - `agentCollections` in `openclaw.json` grants collection names to each agent. Unconfigured agents see nothing.
 - Every result line carries collection, description and absolute path. The model passes the path to its `message` tool to send the sticker.
@@ -25,7 +25,7 @@ An [OpenClaw](https://docs.openclaw.ai) plugin that stores sticker collections i
 
 ```
 D:/stickers/                         <- stickersDir
-├── cat-meme/
+├── work-reactions/
 │   ├── stickers.json                <- file name → description
 │   ├── 1.gif
 │   └── 2.gif
@@ -42,8 +42,8 @@ Keys are file names relative to the collection folder (`/` separators, no `..`);
 
 ```json
 {
-  "1.gif": "Dazed cat",
-  "2.gif": { "description": "Eight-strip cat meme" },
+  "1.gif": "Happy wave",
+  "2.gif": { "description": "Thumbs up" },
   "nested/3.gif": "Nested sticker"
 }
 ```
@@ -61,7 +61,7 @@ npm install
 npm run build
 npm pack
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.0.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.1.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```
@@ -77,7 +77,7 @@ Then edit `openclaw.json`:
         "config": {
           "stickersDir": "D:/stickers",              // absolute path to all collections
           "agentCollections": {                       // per-agent collection grants
-            "main": ["cat-meme", "daily"],
+            "main": ["work-reactions", "daily"],
             "other": ["daily"]
           },
           // "maxItems": 200                          // max stickers per call (1-500)

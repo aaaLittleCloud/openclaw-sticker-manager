@@ -7,7 +7,7 @@
 ## 1. 它做什么
 
 - 注册一个工具 `sticker_list`；每次调用都会做权限检查，未被授权任何合集的 agent 会收到明确拒绝结果。
-- 所有表情包都在配置的一个目录 `stickersDir` 下，每个子目录是一个合集（如「呆猫八条」）；合集就是分组。
+- 所有表情包都在配置的一个目录 `stickersDir` 下，每个子目录是一个合集（如「工作吐槽」）；合集就是分组。
 - 每个合集里有一个 `stickers.json`，记录文件名→说明的映射。
 - `openclaw.json` 里的 `agentCollections` 为每个 agent 授权合集名；没配置的 agent 什么都看不到。
 - 每条结果包含合集、说明、绝对路径。模型拿到路径后调用自己的 `message` 工具发送。
@@ -18,7 +18,7 @@
 
 ```
 D:/stickers/                         <- stickersDir
-├── 呆猫八条/
+├── 工作吐槽/
 │   ├── stickers.json                <- 文件名 → 说明
 │   ├── 1.gif
 │   └── 2.gif
@@ -35,7 +35,7 @@ D:/stickers/                         <- stickersDir
 
 ```json
 {
-  "1.gif": "呆猫",
+  "1.gif": "开心挥手",
   "2.gif": { "description": "八条猫猫梗图" },
   "nested/3.gif": "嵌套目录里的表情"
 }
@@ -52,7 +52,7 @@ npm install
 npm run build
 npm pack
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.0.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.1.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```
@@ -68,7 +68,7 @@ openclaw plugins inspect sticker-manager --runtime --json
         "config": {
           "stickersDir": "D:/stickers",              // 所有合集所在的绝对路径
           "agentCollections": {                       // 每个 agent 可看的合集
-            "main": ["呆猫八条", "日常"],
+            "main": ["工作吐槽", "日常"],
             "other": ["日常"]
           },
           // "maxItems": 200                          // 单次最多返回条数（1-500）
