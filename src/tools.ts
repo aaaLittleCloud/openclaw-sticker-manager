@@ -112,10 +112,12 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
         for (const s of shown) {
           lines.push(`- collection=${s.collection} | desc=${s.description} | path=${s.absolutePath}`);
         }
-        if (shown.length === 0) {
+        if (shown.length === 0 && stickers.length === 0) {
           lines.push(
             '(No sticker files found.) Create collection folders under the root shown above, put your images there, and add a stickers.json in each collection mapping file names to descriptions, e.g. {"1.gif":"Happy cat"}. Then grant the collection name to this agent via agentCollections in the plugin config.',
           );
+        } else if (shown.length === 0) {
+          lines.push('(No stickers matched the given filters.) Try a different collection or keyword.');
         } else {
           lines.push('Pass the absolute path above to your message tool to send that sticker.');
         }

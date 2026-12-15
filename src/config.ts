@@ -2,7 +2,7 @@
  * openclaw-sticker-manager — runtime config resolution.
  *
  * Config is injected by the host as api.pluginConfig. The plugin writes no files; the user owns
- * one shared directory of sticker collections and the per-agent collection grants.
+ * one configured directory of sticker collections and the per-agent collection grants.
  */
 import os from 'node:os';
 import path from 'node:path';

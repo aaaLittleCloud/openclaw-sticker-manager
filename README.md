@@ -1,6 +1,6 @@
 # StickerManager
 
-An [OpenClaw](https://docs.openclaw.ai) plugin that stores sticker collections in one shared directory and exposes each allowed agent only its granted collections through a single tool, with each sticker's **absolute path + description**. The model picks a sticker and sends it with its own `message` tool.
+An [OpenClaw](https://docs.openclaw.ai) plugin that stores sticker collections in one configured directory and exposes each allowed agent only its granted collections through a single tool, with each sticker's **absolute path + description**. The model picks a sticker and sends it with its own `message` tool.
 
 > [!NOTE]
 > Chinese documentation: [README.CN-zh.md](README.CN-zh.md).
@@ -11,7 +11,7 @@ An [OpenClaw](https://docs.openclaw.ai) plugin that stores sticker collections i
 
 ## 1. What it does
 
-- Registers one tool, `sticker_list`. An agent sees it only if it has at least one granted collection.
+- Registers one tool, `sticker_list`. Access is checked on every call; an agent with no granted collections receives a clear denial.
 - All stickers live under one configured directory, `stickersDir`. Each subfolder is a collection (e.g. `cat-meme`); the collection name is the only grouping.
 - Each collection has a `stickers.json` mapping file names to descriptions.
 - `agentCollections` in `openclaw.json` grants collection names to each agent. Unconfigured agents see nothing.
@@ -21,7 +21,7 @@ An [OpenClaw](https://docs.openclaw.ai) plugin that stores sticker collections i
 
 ## 2. Preparing the files (all on you)
 
-### 2.1 Create collections under the shared directory
+### 2.1 Create collections under the configured directory
 
 ```
 D:/stickers/                         <- stickersDir
@@ -90,7 +90,7 @@ Then edit `openclaw.json`:
 
 `stickersDir` defaults to `$OPENCLAW_STATE_DIR/stickers` (or `~/.openclaw/stickers`). `agentCollections` defaults to empty — nobody sees anything until you grant collections.
 
-Both settings can only be changed by you in `openclaw.json`; the model cannot escalate through tools.
+These settings can only be changed by you in `openclaw.json`; the model cannot escalate through tools.
 
 Config is read once at plugin registration, so changes to `stickersDir`, `agentCollections` or `maxItems` require an OpenClaw restart. Files under `stickersDir` (images and `stickers.json`) are read on every call, so those changes take effect immediately.
 
@@ -104,7 +104,7 @@ Built-in limits: 20 agents, 50 collections per agent, and a 1 MB `stickers.json`
 | --- | --- |
 | `sticker_list` | Lists this agent's granted stickers with absolute paths, collections and descriptions. `collection` for an exact collection match; `query` for a case-insensitive keyword over description/collection/file name. |
 
-Typical use: the model calls `sticker_list`, picks a suitable description, then calls its `message` tool with the returned absolute path to send the sticker.
+Typical use: the model calls `sticker_list`, picks a suitable description, then calls its `message` tool with the returned absolute path to send the sticker. If filters match nothing, the result says so and suggests broadening the collection or keyword; if the library is empty, it gives setup guidance.
 
 ---
 

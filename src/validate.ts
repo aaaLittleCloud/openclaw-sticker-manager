@@ -1,5 +1,5 @@
 /**
- * openclaw-sticker-manager — shared input validation.
+ * openclaw-sticker-manager — common input validation.
  */
 import path from 'node:path';
 

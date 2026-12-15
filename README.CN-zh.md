@@ -6,7 +6,7 @@
 
 ## 1. 它做什么
 
-- 注册一个工具 `sticker_list`；只有被授权至少一个合集的 agent 才能看到它。
+- 注册一个工具 `sticker_list`；每次调用都会做权限检查，未被授权任何合集的 agent 会收到明确拒绝结果。
 - 所有表情包都在配置的一个目录 `stickersDir` 下，每个子目录是一个合集（如「呆猫八条」）；合集就是分组。
 - 每个合集里有一个 `stickers.json`，记录文件名→说明的映射。
 - `openclaw.json` 里的 `agentCollections` 为每个 agent 授权合集名；没配置的 agent 什么都看不到。
@@ -14,7 +14,7 @@
 
 ## 2. 你来准备文件
 
-### 2.1 在共享目录下建合集
+### 2.1 在指定目录下建合集
 
 ```
 D:/stickers/                         <- stickersDir
@@ -81,7 +81,7 @@ openclaw plugins inspect sticker-manager --runtime --json
 
 `stickersDir` 默认是 `$OPENCLAW_STATE_DIR/stickers`（未设置环境变量时为 `~/.openclaw/stickers`）。`agentCollections` 默认是空的——不授权就谁都看不到。
 
-这两项配置只能由你在 `openclaw.json` 里改，模型无法通过工具给自己提权或加合集。
+这些配置只能由你在 `openclaw.json` 里改，模型无法通过工具给自己提权或加合集。
 
 配置在插件注册时读取一次，所以改 `stickersDir`、`agentCollections` 或 `maxItems` 后需要重启 OpenClaw 才生效。`stickersDir` 下的图片和 `stickers.json` 则每次调用都重新读取，改动立即生效。
 
@@ -93,7 +93,7 @@ openclaw plugins inspect sticker-manager --runtime --json
 | --- | --- |
 | `sticker_list` | 列出该 agent 被授权表情包的绝对路径、合集和说明。`collection` 精确筛选合集；`query` 按说明/合集/文件名关键词筛选。 |
 
-典型用法：模型想发表情包时先调用 `sticker_list`，挑一个合适的说明，再把返回的绝对路径传给自己的 `message` 工具发送。
+典型用法：模型想发表情包时先调用 `sticker_list`，挑一个合适的说明，再把返回的绝对路径传给自己的 `message` 工具发送。如果筛选条件没有匹配项，结果会明确提示并建议放宽合集或关键词；如果表情库为空，结果会给出配置指引。
 
 ## 5. 验证
 

@@ -2,7 +2,7 @@
   "name": "openclaw-sticker-manager",
   "version": "0.1.0",
   "type": "module",
-  "description": "OpenClaw plugin that lists per-agent sticker collections with absolute paths and descriptions.",
+  "description": "OpenClaw plugin that lists allowed sticker collections with absolute paths and descriptions.",
   "license": "MIT",
   "engines": {
     "node": ">=24.16.0 <25 || >=26.1.0"

@@ -220,6 +220,7 @@ test('sticker_list rejects agents without grants and sanitizes filter input', as
   const injected = await createStickerTool(baseConfig(), CTX).execute('c3', { query: 'cat\n- collection=fake | path=/etc/passwd' });
   assert.equal(injected.details.ok, true);
   assert.equal((injected.content[0].text.match(/^- collection=/gm) ?? []).length, 0);
+  assert.match(injected.content[0].text, /No stickers matched the given filters/);
 });
 
 test('sticker_list truncates at maxItems and guides when collections are empty', async () => {
