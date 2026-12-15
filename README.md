@@ -61,7 +61,7 @@ npm install
 npm run build
 npm pack
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.4.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.5.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```
@@ -104,7 +104,7 @@ Built-in limits: 20 agents, 50 collections per agent, and a 1 MB `stickers.json`
 | --- | --- |
 | `sticker_list` | Lists this agent's granted stickers with absolute paths, collections and descriptions. The tool schema names this agent's available collections so the model can filter on the first call. `collection` for an exact collection match; `query` for a case-insensitive keyword over description/collection/file name. |
 
-Typical use: the model calls `sticker_list`, picks a suitable description, then calls its `message` tool with the returned absolute path to send the sticker. If filters match nothing, the result says so and suggests broadening the collection or keyword; if the library is empty, it gives the folder layout and `stickers.json` format.
+Typical use: the model calls `sticker_list`, picks a suitable description, then calls its `message` tool with the returned absolute path to send the sticker. If filters match nothing, the result shows a sample of the agent's available stickers (still capped by `maxItems`) and tells the model to relax the keyword or use another valid collection; if the library is empty, it gives the folder layout and `stickers.json` format.
 
 ---
 

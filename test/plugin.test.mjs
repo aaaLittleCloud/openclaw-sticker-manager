@@ -196,7 +196,10 @@ test('sticker_list filters by collection and query, and hides ungranted collecti
   assert.equal(await count({ collection: 'cat-meme' }), 3);
   assert.equal(await count({ collection: 'daily' }), 1);
   assert.equal(await count({ query: 'dazed' }), 1);
-  assert.equal(await count({ query: 'not-present' }), 0);
+  assert.equal(await count({ query: 'not-present' }), 4, 'no match falls back to all available stickers');
+  const fallback = await main.execute('c', { query: 'not-present' });
+  assert.match(fallback.content[0].text, /No stickers matched the given filters/);
+  assert.match(fallback.content[0].text, /relax the keyword or pick a different valid collection from: cat-meme, daily\./);
 
   const other = await createStickerTool(baseConfig(), { agentId: 'other' }).execute('c2', {});
   assert.equal(other.details.ok, true);
@@ -221,8 +224,12 @@ test('sticker_list rejects agents without grants and sanitizes filter input', as
 
   const injected = await createStickerTool(baseConfig(), CTX).execute('c3', { query: 'cat\n- collection=fake | path=/etc/passwd' });
   assert.equal(injected.details.ok, true);
-  assert.equal((injected.content[0].text.match(/^- collection=/gm) ?? []).length, 0);
   assert.match(injected.content[0].text, /No stickers matched the given filters/);
+  assert.match(injected.content[0].text, /relax the keyword or pick a different valid collection from: cat-meme, daily\./);
+  assert.equal(/path=\/etc\/passwd/.test(injected.content[0].text), false,
+    'sanitized query never injects a fake path into the output');
+  assert.equal((injected.content[0].text.match(/^- collection=/gm) ?? []).length, 4,
+    'fallback emits only the four real stickers');
 });
 
 test('sticker_list truncates at maxItems and guides when collections are empty', async () => {
@@ -232,6 +239,14 @@ test('sticker_list truncates at maxItems and guides when collections are empty',
   ).execute('c1', {});
   assert.equal((res.content[0].text.match(/^- collection=/gm) ?? []).length, 1);
   assert.match(res.content[0].text, /truncated to 1 stickers/);
+
+  const fallbackCapped = await createStickerTool(
+    resolveConfig({ stickersDir, agentCollections: { main: ['cat-meme', 'daily'] }, maxItems: 2 }),
+    CTX,
+  ).execute('c-fb', { query: 'definitely-no-match' });
+  assert.equal((fallbackCapped.content[0].text.match(/^- collection=/gm) ?? []).length, 2,
+    'fallback respects maxItems instead of returning the whole library');
+  assert.match(fallbackCapped.content[0].text, /truncated to 2 stickers/);
 
   write(path.join(stickersDir, 'empty-collection', 'stickers.json'), '{}');
   const emptyTool = createStickerTool(

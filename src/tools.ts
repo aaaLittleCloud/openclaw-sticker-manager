@@ -107,6 +107,13 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
         }
         logDebug(`tool: filtered; ${actor} shown=${shown.length}`);
 
+        // A filter that matches nothing still returns a bounded sample so the call stays useful.
+        const noMatch = shown.length === 0 && stickers.length > 0;
+        if (noMatch) {
+          shown = stickers;
+          logDebug(`tool: no filter match; ${actor} falling back to available stickers`);
+        }
+
         const truncated = shown.length > config.maxItems;
         if (truncated) {
           logDebug(`tool: truncated; ${actor} from=${shown.length} to=${config.maxItems}`);
@@ -120,10 +127,12 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
         for (const s of shown) {
           lines.push(`- collection=${s.collection} | desc=${s.description} | path=${s.absolutePath}`);
         }
-        if (shown.length === 0 && stickers.length === 0) {
+        if (stickers.length === 0) {
           lines.push(SETUP_GUIDANCE);
-        } else if (shown.length === 0) {
-          lines.push('(No stickers matched the given filters.) Try a different collection or keyword.');
+        } else if (noMatch) {
+          lines.push(
+            `(No stickers matched the given filters.) Showing a sample of your available stickers; relax the keyword or pick a different valid collection from: ${allowed.join(', ') || 'none'}.`,
+          );
         } else {
           lines.push('Pass the absolute path above to your message tool to send that sticker.');
         }
@@ -131,7 +140,7 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
           lines.push(`Output truncated to ${config.maxItems} stickers; narrow the result with collection or query.`);
         }
 
-        logInfo(`tool: sticker_list succeeded; ${actor} shown=${shown.length} found=${stickers.length} truncated=${truncated}`);
+        logInfo(`tool: sticker_list succeeded; ${actor} shown=${shown.length} found=${stickers.length} noMatch=${noMatch} truncated=${truncated}`);
         return ok(lines.join('\n'));
       } catch (error) {
         logError(`tool: sticker_list failed; ${actor}`, error);
