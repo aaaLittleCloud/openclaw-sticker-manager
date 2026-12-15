@@ -5,7 +5,7 @@
  * send it. Pure JSON Schema + async execute; never throws; access checked fail-closed.
  */
 import type { ResolvedConfig } from './config.js';
-import { collectStickers, effectiveCollections } from './stickers.js';
+import { collectStickers } from './stickers.js';
 import { authorizeTool, describeModel, type AgentContextLike } from './permissions.js';
 import { logDebug, logInfo, logWarn, logError } from './logger.js';
 import { truncate } from './validate.js';
@@ -41,7 +41,7 @@ function readOption(params: Record<string, unknown>, key: string): string {
 }
 
 const SETUP_GUIDANCE =
-  '(No sticker files found.) Expected layout: <stickersDir>/<collection>/stickers.json plus the sticker files. Each collection name must be a single folder name; stickers.json maps relative file names to descriptions, e.g. {"1.gif":"Happy cat","nested/2.gif":{"description":"Waving"}}. File keys must use "/" and must not contain "..". Grant each collection name to this agent via agentCollections in openclaw.json; restart OpenClaw after changing config.';
+  '(No sticker files found.) Expected layout: <stickersDir>/<collection>/stickers.json plus the sticker files. Each collection name must be a single folder name; stickers.json maps relative file names to descriptions, e.g. {"1.gif":"Happy cat","nested/2.gif":{"description":"Waving"}}. File keys must use "/" and must not contain "..". Grant each collection name to this agent via agentCollections in openclaw.json; restart OpenClaw after changing config or stickers.json.';
 
 /** Reduce a model-supplied filter to one bounded single-line value. */
 function cleanFilter(value: string): string {
@@ -67,13 +67,20 @@ function readKeywords(params: Record<string, unknown>): string[] {
 
 /** Factory form: agent identity comes from the trusted toolContext, never from model params. */
 export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike): AnyTool {
-  // Advertise only collections that actually hold a usable image, so the model never filters on
-  // an empty folder. The list is derived from the trusted toolContext, never from model params.
-  const granted = authorizeTool(ctx, config).collections;
-  const available = effectiveCollections(config, granted);
+  const actor = `agent=${ctx.agentId ?? ctx.sessionKey ?? '<unknown>'} model=${describeModel(ctx)}`;
+
+  // One scan per tool instance supplies both the schema hint and every call. Config and identity
+  // are snapshots; a new tool instance is needed to see on-disk manifest changes.
+  const decision = authorizeTool(ctx, config);
+  logDebug(`tool: authorization checked; allowed=${decision.allowed} collections=${decision.collections.length}`);
+  const stickers = decision.allowed ? collectStickers(config, decision.collections) : [];
+  const available = [...new Set(stickers.map((s) => s.collection))];
+  logDebug(`tool: scan complete; found=${stickers.length}`);
+  logDebug(`tool: ready; ${actor} collections=${available.length}`);
   const collectionHint = available.length > 0
     ? ` Your available collections: ${available.join(', ')}.`
     : ' You have no available collections.';
+
   return {
     name: 'sticker_list',
     label: 'Sticker list',
@@ -95,11 +102,8 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
       additionalProperties: false,
     },
     async execute(_toolCallId, params) {
-      const actor = `agent=${ctx.agentId ?? ctx.sessionKey ?? '<unknown>'} model=${describeModel(ctx)}`;
       logDebug(`tool: sticker_list start; ${actor}`);
       try {
-        const decision = authorizeTool(ctx, config);
-        logDebug(`tool: authorization checked; ${actor} allowed=${decision.allowed} collections=${decision.collections.length}`);
         if (!decision.allowed || !decision.agentId) {
           logWarn(`tool: access denied; ${actor}`);
           return fail('No sticker collections are configured for this agent. Ask the administrator to add this agent to agentCollections in the plugin config.');
@@ -115,9 +119,7 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
         if (collection !== rawCollection || keywordsSanitized) {
           logWarn(`tool: sanitized filter parameters; ${actor}`);
         }
-        logDebug(`tool: filters applied; ${actor} collection=${collection || '<all>'} keywords=[${keywords.join(', ') || '<all>'}]`);
-        const stickers = collectStickers(config, decision.collections);
-        logDebug(`tool: scan complete; ${actor} found=${stickers.length}`);
+        logDebug(`tool: filters applied; collection=${collection || '<all>'} keywords=[${keywords.join(', ') || '<all>'}]`);
 
         let shown = stickers;
         if (collection !== '') {
@@ -131,18 +133,18 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
             return needles.some((needle) => haystack.includes(needle));
           });
         }
-        logDebug(`tool: filtered; ${actor} shown=${shown.length}`);
+        logDebug(`tool: filtered; shown=${shown.length}`);
 
         // A filter that matches nothing still returns a bounded sample so the call stays useful.
         const noMatch = shown.length === 0 && stickers.length > 0;
         if (noMatch) {
           shown = stickers;
-          logDebug(`tool: no filter match; ${actor} falling back to available stickers`);
+          logDebug('tool: no filter match; falling back to available stickers');
         }
 
         const truncated = shown.length > config.maxItems;
         if (truncated) {
-          logDebug(`tool: truncated; ${actor} from=${shown.length} to=${config.maxItems}`);
+          logDebug(`tool: truncated; from=${shown.length} to=${config.maxItems}`);
           shown = shown.slice(0, config.maxItems);
         }
 

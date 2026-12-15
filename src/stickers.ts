@@ -65,34 +65,37 @@ function listImageFiles(collectionDir: string): string[] {
 }
 
 /**
- * Create a missing stickers.json for a collection that already holds image files.
- * Never opens an existing manifest for writing, so user descriptions are never overwritten.
+ * Create a missing stickers.json for a collection that already holds image files. Returns true only
+ * when this call wrote the file. Never opens an existing manifest for writing, so user descriptions
+ * are never overwritten.
  */
-function bootstrapManifest(root: string, collection: string): void {
+function bootstrapManifest(root: string, collection: string): boolean {
   if (!safeCollectionName(collection)) {
     logWarn('stickers: skipped unsafe collection name during bootstrap', collection);
-    return;
+    return false;
   }
   const collectionDir = path.join(root, collection);
   if (!isPlainInside(root, collectionDir, false)) {
     logWarn('stickers: collection folder is missing, a symlink, or not a directory', collectionDir);
-    return;
+    return false;
   }
   const manifest = path.join(collectionDir, COLLECTION_MANIFEST);
-  if (fs.existsSync(manifest)) return;
+  if (fs.existsSync(manifest)) return false;
   const images = listImageFiles(collectionDir);
-  if (images.length === 0) return;
+  if (images.length === 0) return false;
   const manifestData: Record<string, string> = {};
   for (const name of images) manifestData[name] = '';
   try {
     // wx fails if the file appeared after the existsSync check; that is fine.
     fs.writeFileSync(manifest, JSON.stringify(manifestData, null, 2) + '\n', { flag: 'wx' });
     logInfo('stickers: created missing stickers.json for collection', collection, 'images=', images.length);
+    return true;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException)?.code;
     if (code !== 'EEXIST') {
       logWarn('stickers: failed to create stickers.json for collection', collection, error);
     }
+    return false;
   }
 }
 
@@ -126,24 +129,9 @@ export function bootstrapManifests(config: ResolvedConfig): void {
   let created = 0;
   for (const name of names) {
     if (name.startsWith('.')) continue;
-    const before = fs.existsSync(path.join(root, name, COLLECTION_MANIFEST));
-    bootstrapManifest(root, name);
-    if (!before && fs.existsSync(path.join(root, name, COLLECTION_MANIFEST))) created += 1;
+    if (bootstrapManifest(root, name)) created += 1;
   }
   logInfo(`stickers: manifest bootstrap complete; created=${created}`);
-}
-
-/**
- * Collections that yield at least one usable image sticker. Used to keep the tool's advertised
- * collection names consistent with what it can return, so an empty folder is never advertised.
- */
-export function effectiveCollections(config: ResolvedConfig, allowedCollections: string[]): string[] {
-  const root = path.resolve(config.stickersDir);
-  const result: string[] = [];
-  for (const collection of allowedCollections) {
-    if (readCollection(root, collection).some((entry) => isImageFile(entry.key))) result.push(collection);
-  }
-  return result;
 }
 
 type ManifestValue = string | { description?: unknown };

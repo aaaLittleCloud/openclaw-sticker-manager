@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { resolveConfig } from '../src/config.ts';
 import { authorizeTool } from '../src/permissions.ts';
-import { collectStickers, bootstrapManifests, effectiveCollections } from '../src/stickers.ts';
+import { collectStickers, bootstrapManifests } from '../src/stickers.ts';
 import { createStickerTool } from '../src/tools.ts';
 import { setLogger } from '../src/logger.ts';
 
@@ -255,12 +255,13 @@ test('sticker_list truncates at maxItems and guides when collections are empty',
   assert.match(fallbackCapped.content[0].text, /truncated to 2 stickers/);
 
   write(path.join(stickersDir, 'empty-collection', 'stickers.json'), '{}');
-  const emptyTool = createStickerTool(
-    resolveConfig({ stickersDir, agentCollections: { main: ['empty-collection'] } }),
-    { agentId: 'main' },
-  );
+  const emptyConfig = resolveConfig({ stickersDir, agentCollections: { main: ['empty-collection'] } });
+  captured.debug.length = 0;
+  const emptyTool = createStickerTool(emptyConfig, { agentId: 'main' });
+  assert.equal(captured.debug.filter((m) => m.includes('stickers: scan start')).length, 1,
+    'tool creation scans once');
   assert.match(emptyTool.description, /You have no available collections\./,
-    'a collection with no usable image is not advertised');
+    'a collection with no sticker is not advertised');
   assert.match(emptyTool.parameters.properties.collection.description, /You have no available collections\./);
   assert.doesNotMatch(emptyTool.description, /expected directory layout/);
   const empty = await emptyTool.execute('c2', {});
@@ -328,10 +329,12 @@ test('normal calls log each step at debug and each stage at info', async () => {
   resolveConfig({ stickersDir, agentCollections: { main: ['cat-meme'] } });
   assert.ok(captured.info.some((m) => m.includes('config: resolved')), 'config stage logged at info');
 
-  await createStickerTool(
+  const tool = createStickerTool(
     resolveConfig({ stickersDir, agentCollections: { main: ['cat-meme'] }, maxItems: 1 }),
     CTX,
-  ).execute('trace', { collection: 'cat-meme' });
+  );
+  const createdDebug = captured.debug.length;
+  await tool.execute('trace', { collection: 'cat-meme' });
   const steps = ['sticker_list start', 'authorization checked', 'filters applied',
     'scan complete', 'filtered', 'truncated', 'sticker_list succeeded'];
   for (const step of steps) {
@@ -342,10 +345,16 @@ test('normal calls log each step at debug and each stage at info', async () => {
   assert.ok(captured.debug.some((m) => m.includes('stickers: scan finished')), 'scan finished logged at debug');
   assert.ok(captured.info.some((m) => m.includes('sticker_list succeeded')
     && m.includes('model=openai/gpt-4o-mini')), 'success stage carries model id');
+  assert.equal(captured.debug.slice(createdDebug).some((m) => m.includes('stickers: scan start')), false,
+    'execute reuses the cached scan instead of scanning again');
 
   for (const level of [captured.debug, captured.info]) {
     assert.ok(level.every((m) => m.startsWith('sticker-manager:')), 'prefix present');
     assert.ok(level.every((m) => !m.includes('\n')), 'single-line');
+  }
+  for (const step of ['filters applied', 'filtered', 'truncated', 'no filter match']) {
+    assert.ok(captured.debug.filter((m) => m.includes(step)).every((m) => !m.includes('agent=')),
+      `${step} stays concise without repeating the actor`);
   }
 });
 
@@ -391,12 +400,13 @@ test('bootstrapManifests is bounded and never throws on a broken root', () => {
   bootstrapManifests(resolveConfig({ stickersDir: fileRoot }));
 });
 
-test('effectiveCollections returns only folders that yield an image sticker', () => {
+test('tool advertises only collections that yield a sticker, from a single creation-time scan', () => {
+  captured.debug.length = 0;
   const cfg = resolveConfig({ stickersDir, agentCollections: { main: ['cat-meme', 'daily', 'empty-collection'] } });
-  const effective = effectiveCollections(cfg, ['cat-meme', 'daily', 'empty-collection']);
-  assert.deepEqual(effective.sort(), ['cat-meme', 'daily'], 'empty collection excluded');
   const tool = createStickerTool(cfg, CTX);
   assert.match(tool.description, /Your available collections: cat-meme, daily\./);
+  assert.match(tool.parameters.properties.collection.description, /Your available collections: cat-meme, daily\./);
+  assert.equal(captured.debug.filter((m) => m.includes('stickers: scan start')).length, 1);
 });
 
 test('keywords match description and file name but not collection name', async () => {

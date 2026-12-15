@@ -11,7 +11,7 @@ An [OpenClaw](https://docs.openclaw.ai) plugin that stores sticker collections i
 
 ## 1. What it does
 
-- Registers one tool, `sticker_list`. Access is checked on every call; an agent with no granted collections receives a clear denial.
+- Registers one tool, `sticker_list`. Access is checked when the tool is created for an agent; an agent with no granted collections receives a clear denial on every call.
 - All stickers live under one configured directory, `stickersDir`. Each subfolder is a collection (e.g. `work-reactions`); the collection name is the only grouping.
 - Each collection has a `stickers.json` mapping file names to descriptions. At registration the plugin creates a missing `stickers.json` for any folder that already holds images, with each image mapped to an empty description. Existing manifests are never overwritten.
 - Only collections that actually contain a usable image are advertised to the model. `agentCollections` in `openclaw.json` grants collection names to each agent. Unconfigured agents see nothing.
@@ -50,7 +50,7 @@ Keys are file names relative to the collection folder (`/` separators, no `..`);
 }
 ```
 
-A plain string value is the description; an object value supplies it through `description`. Listed files that do not exist are skipped and reported in the log. Changes take effect immediately; no restart needed.
+A plain string value is the description; an object value supplies it through `description`. Listed files that do not exist are skipped and reported in the log. The library is scanned once when the tool is created for an agent, so editing a manifest requires an OpenClaw restart to take effect.
 
 ---
 
@@ -108,7 +108,7 @@ Then edit `openclaw.json`:
 
 These settings can only be changed by you in `openclaw.json`; the model cannot escalate through tools.
 
-Config is read once at plugin registration, so changes to `stickersDir`, `agentCollections` or `maxItems` require an OpenClaw restart. `stickers.json` is re-read on every call, so editing a manifest takes effect immediately. Manifest bootstrap also runs only at registration: a folder that gets its first images needs a restart to obtain an auto-generated `stickers.json`. Adding an image to a folder that already has a manifest has no effect until you add its name to that `stickers.json` (existing manifests are never auto-updated).
+Config is read once at plugin registration, and the sticker library is scanned once when each agent's tool is created, so changes to `stickersDir`, `agentCollections`, `maxItems` or a `stickers.json` all require an OpenClaw restart. Manifest bootstrap also runs only at registration: a folder that gets its first images needs a restart to obtain an auto-generated `stickers.json`. Adding an image to a folder that already has a manifest has no effect until you add its name to that `stickers.json` (existing manifests are never auto-updated).
 
 Built-in limits: 20 agents, 50 collections per agent, and a 1 MB `stickers.json` per collection. Entries beyond these limits are dropped with a warning in the log.
 
@@ -141,7 +141,7 @@ Log levels:
 
 | Level | Example reason |
 | --- | --- |
-| debug | Every `sticker_list` call is traced step by step: start, authorization, filters, scan, filtering, truncation, result; collection scan start/finish and manifest loading. Quiet by default — enable with `logging.level=debug` (or `OPENCLAW_LOG_LEVEL=debug`). |
+| debug | Every `sticker_list` call is traced step by step: start, filters, filtering, fallback, truncation; setup and the single library scan (authorization, scan complete, collection scan start/finish, manifest loading) happen when the tool is created. Middle steps log only their own values; agent and model are recorded once per call. Quiet by default — enable with `logging.level=debug` (or `OPENCLAW_LOG_LEVEL=debug`). |
 | info | Major stages: config resolved at registration, manifest bootstrap complete, plugin registered, and each successful `sticker_list` call with shown/found/truncated counts. Written to the file log at the default `info` level. |
 | warn | Invalid config value, unsafe collection or file name, unreadable or malformed `stickers.json`, missing/linked sticker file, sanitized filter, denied access. |
 | error | `stickersDir` missing or not a directory, tool execution failure, registration failure. |

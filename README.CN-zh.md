@@ -6,7 +6,7 @@
 
 ## 1. 它做什么
 
-- 注册一个工具 `sticker_list`；每次调用都会做权限检查，未被授权任何合集的 agent 会收到明确拒绝结果。
+- 注册一个工具 `sticker_list`；为 agent 创建工具时做权限检查，未被授权任何合集的 agent 每次调用都会收到明确拒绝结果。
 - 所有表情包都在配置的一个目录 `stickersDir` 下，每个子目录是一个合集（如「工作吐槽」）；合集就是分组。
 - 每个合集里有一个 `stickers.json`，记录文件名→说明的映射。插件注册时会为「已有图片但没有 `stickers.json`」的合集自动生成一个，把每张图片映射到空说明；已有的 `stickers.json` 不会被覆盖。
 - 只有真正含有可用图片的合集才会展示给模型。`openclaw.json` 里的 `agentCollections` 为每个 agent 授权合集名；没配置的 agent 什么都看不到。
@@ -43,7 +43,7 @@ D:/stickers/                         <- stickersDir
 }
 ```
 
-值可以是字符串，也可以是带 `description` 的对象。列出了但文件不存在的条目会被跳过并记录日志。改完立即生效，无需重启。
+值可以是字符串，也可以是带 `description` 的对象。列出了但文件不存在的条目会被跳过并记录日志。表情库在为该 agent 创建工具时扫描一次，因此修改 `stickers.json` 后需要重启 OpenClaw 才生效。
 
 ## 3. 安装与授权
 
@@ -98,7 +98,7 @@ openclaw plugins inspect sticker-manager --runtime --json
 
 这些配置只能由你在 `openclaw.json` 里改，模型无法通过工具给自己提权或加合集。
 
-配置在插件注册时读取一次，所以改 `stickersDir`、`agentCollections` 或 `maxItems` 后需要重启 OpenClaw 才生效。`stickers.json` 每次调用都重新读取，改完立即生效。清单补齐也只在注册时执行一次：一个目录第一次放入图片后，需要重启才会自动生成 `stickers.json`。往已有清单的目录里新增图片不会自动出现，需要你手动把文件名加进 `stickers.json`（已有清单不会被自动修改）。
+配置在插件注册时读取一次，表情库在为每个 agent 创建工具时扫描一次，所以改 `stickersDir`、`agentCollections`、`maxItems` 或 `stickers.json` 后都需要重启 OpenClaw 才生效。清单补齐也只在注册时执行一次：一个目录第一次放入图片后，需要重启才会自动生成 `stickers.json`。往已有清单的目录里新增图片不会自动出现，需要你手动把文件名加进 `stickers.json`（已有清单不会被自动修改）。
 
 内置上限：最多 20 个 agent、每个 agent 最多 50 个合集、单个 `stickers.json` 最大 1MB。超出的条目会被丢弃并在日志里告警。
 
@@ -125,7 +125,7 @@ node scripts/register-smoke.mjs         # 校验注册出的工具与调用路�
 
 | 级别 | 典型原因 |
 | --- | --- |
-| debug | 每次 `sticker_list` 调用逐步记录：开始、鉴权、参数、扫描、过滤、截断、结果；合集扫描开始/结束与 manifest 加载。默认不输出，用 `logging.level=debug`（或 `OPENCLAW_LOG_LEVEL=debug`）开启。 |
+| debug | 每次 `sticker_list` 调用逐步记录：开始、过滤、过滤结果、回退、截断；准备工作和唯一一次表情库扫描（鉴权、扫描完成、合集扫描开始/结束、manifest 加载）在创建工具时记录。中间步骤只记自身数值，agent 与模型每次调用只记一次。默认不输出，用 `logging.level=debug`（或 `OPENCLAW_LOG_LEVEL=debug`）开启。 |
 | info | 重要阶段：注册时配置解析完成、清单补齐完成、插件注册完成、每次 `sticker_list` 成功调用（含 shown/found/truncated 计数）。默认 `info` 级别即写入日志文件。 |
 | warn | 配置值非法、合集名或文件名不安全、`stickers.json` 无法读取或格式错误、表情文件缺失或为链接、过滤词被清洗、访问被拒绝。 |
 | error | `stickersDir` 不存在或不是目录、工具执行失败、插件注册失败。 |
