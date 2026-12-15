@@ -56,12 +56,26 @@ A plain string value is the description; an object value supplies it through `de
 
 Requires Node.js ≥ 24.16.0 (<25) or ≥ 26.1.0, and OpenClaw ≥ 2026.11.5.
 
+### 3.1 Users (published package)
+
+```bash
+openclaw plugins install openclaw-sticker-manager --accept-capabilities
+openclaw plugins enable sticker-manager
+openclaw plugins inspect sticker-manager --runtime --json   # status=loaded means success
+```
+
+### 3.2 Developers (from source)
+
+> [!WARNING]
+> Install the packed artifact, not a source link. `--link .` and `plugins.load.paths` make the
+> Gateway fail at sidecar startup with `Plugin entry is outside its captured source package`.
+
 ```bash
 npm install
 npm run build
-npm pack
+npm pack                       # -> openclaw-sticker-manager-<version>.tgz
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.6.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.7.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```

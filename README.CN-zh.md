@@ -47,12 +47,25 @@ D:/stickers/                         <- stickersDir
 
 需要 Node.js ≥ 24.16.0（<25）或 ≥ 26.1.0，OpenClaw ≥ 2026.11.5。
 
+### 3.1 使用者（安装已发布包）
+
+```bash
+openclaw plugins install openclaw-sticker-manager --accept-capabilities
+openclaw plugins enable sticker-manager
+openclaw plugins inspect sticker-manager --runtime --json   # status=loaded 表示安装成功
+```
+
+### 3.2 开发者（从源码）
+
+> [!WARNING]
+> 要安装打包产物，不要用源码链接。`--link .` 和 `plugins.load.paths` 会让 Gateway 在 sidecar 启动时报 `Plugin entry is outside its captured source package`。
+
 ```bash
 npm install
 npm run build
-npm pack
+npm pack                       # -> openclaw-sticker-manager-<version>.tgz
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.6.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.7.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```
