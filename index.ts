@@ -2,7 +2,6 @@ import { definePluginEntry } from 'openclaw/plugin-sdk/plugin-entry';
 import { resolveConfig } from './src/config.js';
 import { createStickerTool } from './src/tools.js';
 import { setLogger, logInfo, logError } from './src/logger.js';
-import type { AgentContextLike } from './src/permissions.js';
 
 export default definePluginEntry({
   id: 'sticker-manager',
@@ -22,7 +21,7 @@ export default definePluginEntry({
       // Factory form: the trusted toolContext supplies the agent id and workspace; model params
       // never decide identity or which folders are visible.
       api.registerTool(
-        ((toolContext: AgentContextLike) => createStickerTool(config, toolContext)) as never,
+        (toolContext) => createStickerTool(config, toolContext),
         { optional: false },
       );
       logInfo('registration complete; tool=sticker_list');

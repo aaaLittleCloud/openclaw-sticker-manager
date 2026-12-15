@@ -7,7 +7,7 @@
 ## 1. 它做什么
 
 - 注册一个工具 `sticker_list`；为 agent 创建工具时做权限检查，拿不到可用工作区的 agent 每次调用都会收到明确拒绝结果。
-- 表情包放在 `<agent 工作区>/stickers/` 下，每个子目录是一个合集（如「工作吐槽」）；合集就是分组。工作区由 OpenClaw 的可信工具上下文提供——没有全局目录配置，也没有 per-agent 白名单。
+- 表情包放在 `<agent 工作区>/stickers/` 下，每个子目录是一个合集（如「工作吐槽」）；合集就是分组。每个 agent 的工作区由 OpenClaw 的可信工具上下文提供。
 - 每个合集里有一个 `stickers.json`，记录文件名→说明的映射。创建工具时插件会为「已有图片但没有 `stickers.json`」的合集自动生成一个，把每张图片映射到空说明；已有的 `stickers.json` 不会被覆盖。
 - 每条结果包含合集、说明、绝对路径。模型拿到路径后调用自己的 `message` 工具发送。
 
@@ -72,12 +72,12 @@ npm install
 npm run build
 npm pack                       # -> openclaw-sticker-manager-<version>.tgz
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.2.0.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-<version>.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```
 
-然后编辑 `openclaw.json`。插件只有一个设置项（返回条数上限）；表情包目录**不在这里配置**：
+然后编辑 `openclaw.json`。插件只有一个设置项（返回条数上限）：
 
 ```json5
 {

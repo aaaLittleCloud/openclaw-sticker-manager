@@ -18,7 +18,7 @@ interface ToolResult {
 /** Compatible with OpenClaw's AnyAgentTool (parameters are pure JSON Schema). */
 interface AnyTool {
   name: string;
-  label?: string;
+  label: string;
   description: string;
   parameters: Record<string, unknown>;
   execute: (
@@ -50,19 +50,25 @@ function cleanFilter(value: string): string {
 
 const MAX_KEYWORDS = 20;
 
-/** Read a bounded list of cleaned, non-empty keywords from a model-supplied array. */
-function readKeywords(params: Record<string, unknown>): string[] {
+interface KeywordsResult {
+  values: string[];
+  sanitized: boolean;
+}
+
+/** Read bounded, cleaned, deduplicated keywords and report whether any value was changed. */
+function readKeywords(params: Record<string, unknown>): KeywordsResult {
   const raw = params.keywords;
-  if (!Array.isArray(raw)) return [];
-  const out: string[] = [];
+  if (!Array.isArray(raw)) return { values: [], sanitized: false };
+  const values: string[] = [];
+  let sanitized = false;
   for (const item of raw) {
     if (typeof item !== 'string') continue;
     const value = cleanFilter(item);
-    if (value === '' || out.includes(value)) continue;
-    out.push(value);
-    if (out.length >= MAX_KEYWORDS) break;
+    if (value !== item) sanitized = true;
+    if (value === '' || values.includes(value) || values.length >= MAX_KEYWORDS) continue;
+    values.push(value);
   }
-  return out;
+  return { values, sanitized };
 }
 
 /** Factory form: identity and workspace come from the trusted toolContext, never from model params. */
@@ -112,11 +118,7 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
 
         const rawCollection = readOption(params, 'collection');
         const collection = cleanFilter(rawCollection);
-        const keywords = readKeywords(params);
-        const rawKeywordValues = Array.isArray(params.keywords)
-          ? params.keywords.filter((v): v is string => typeof v === 'string')
-          : [];
-        const keywordsSanitized = rawKeywordValues.some((v) => cleanFilter(v) !== v);
+        const { values: keywords, sanitized: keywordsSanitized } = readKeywords(params);
         if (collection !== rawCollection || keywordsSanitized) {
           logWarn(`tool: sanitized filter parameters; ${actor}`);
         }

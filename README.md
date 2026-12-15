@@ -12,7 +12,7 @@ An [OpenClaw](https://docs.openclaw.ai) plugin that reads sticker collections fr
 ## 1. What it does
 
 - Registers one tool, `sticker_list`. Access is checked when the tool is created for an agent; an agent without a usable workspace receives a clear denial on every call.
-- Stickers live under `<agent workspace>/stickers/`. Each subfolder is a collection (e.g. `work-reactions`); the collection name is the only grouping. Workspaces are supplied by OpenClaw's trusted tool context — there is no configured global directory and no per-agent whitelist.
+- Stickers live under `<agent workspace>/stickers/`. Each subfolder is a collection (e.g. `work-reactions`); the collection name is the only grouping. Each agent's workspace is supplied by OpenClaw's trusted tool context.
 - Each collection has a `stickers.json` mapping file names to descriptions. At tool creation the plugin creates a missing `stickers.json` for any folder that already holds images, with each image mapped to an empty description. Existing manifests are never overwritten.
 - Every result line carries collection, description and absolute path. The model passes the path to its `message` tool to send the sticker.
 
@@ -82,12 +82,12 @@ npm install
 npm run build
 npm pack                       # -> openclaw-sticker-manager-<version>.tgz
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.2.0.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-<version>.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```
 
-Then edit `openclaw.json`. The only plugin setting is the output limit; sticker folders are **not** configured here:
+Then edit `openclaw.json`. The only plugin setting is the output limit:
 
 ```json5
 {
