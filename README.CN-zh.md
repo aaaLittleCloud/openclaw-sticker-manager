@@ -52,7 +52,7 @@ npm install
 npm run build
 npm pack
 
-openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.5.tgz --force --accept-capabilities
+openclaw plugins install npm-pack:./openclaw-sticker-manager-0.1.6.tgz --force --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json
 ```
@@ -91,9 +91,9 @@ openclaw plugins inspect sticker-manager --runtime --json
 
 | 工具 | 用途 |
 | --- | --- |
-| `sticker_list` | 列出该 agent 被授权表情包的绝对路径、合集和说明。工具 schema 会直接列出该 agent 可用的合集名，模型第一次调用就能带上正确筛选。`collection` 精确筛选合集；`query` 按说明/合集/文件名关键词筛选。 |
+| `sticker_list` | 列出该 agent 被授权表情包的绝对路径、合集和说明。工具 schema 会直接列出该 agent 可用的合集名，模型第一次调用就能带上正确筛选。`collection` 精确筛选合集；`keywords` 是不区分大小写的字符串数组，按说明/合集/文件名匹配，**任一**关键词命中即保留，因此模型可以一次传多个同义词。 |
 
-典型用法：模型想发表情包时先调用 `sticker_list`，挑一个合适的说明，再把返回的绝对路径传给自己的 `message` 工具发送。如果筛选条件没有匹配项，结果会展示该 agent 可用表情包的一个样本（仍受 `maxItems` 上限约束），并提示模型放宽关键词或换一个合法的合集；如果表情库为空，结果会给出目录结构和 `stickers.json` 格式说明。
+典型用法：模型想发表情包时先调用 `sticker_list`，挑一个合适的说明，再把返回的绝对路径传给自己的 `message` 工具发送。如果筛选条件没有匹配项，结果会展示该 agent 可用表情包的一个样本（仍受 `maxItems` 上限约束），并提示模型补充更多关键词或同义词，或换一个合法的合集；如果表情库为空，结果会给出目录结构和 `stickers.json` 格式说明。
 
 ## 5. 验证
 

@@ -47,6 +47,23 @@ function cleanFilter(value: string): string {
   return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120);
 }
 
+const MAX_KEYWORDS = 20;
+
+/** Read a bounded list of cleaned, non-empty keywords from a model-supplied array. */
+function readKeywords(params: Record<string, unknown>): string[] {
+  const raw = params.keywords;
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const value = cleanFilter(item);
+    if (value === '' || out.includes(value)) continue;
+    out.push(value);
+    if (out.length >= MAX_KEYWORDS) break;
+  }
+  return out;
+}
+
 /** Factory form: agent identity comes from the trusted toolContext, never from model params. */
 export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike): AnyTool {
   // Expose the granted collection names in the schema so the model can filter on the first call.
@@ -58,7 +75,7 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
     name: 'sticker_list',
     label: 'Sticker list',
     description:
-      "List the sticker collections available to this agent, with each sticker's absolute path and description. Call this before sending a sticker so you can pick the right file, then pass the absolute path to your message tool to send it. Use collection and query to narrow the list when it is long." + collectionHint,
+      "List the sticker collections available to this agent, with each sticker's absolute path and description. Call this before sending a sticker so you can pick the right file, then pass the absolute path to your message tool to send it. Use collection and keywords to narrow the list when it is long; keywords accepts several synonyms and matches any of them." + collectionHint,
     parameters: {
       type: 'object',
       properties: {
@@ -66,9 +83,10 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
           type: 'string',
           description: 'Only show stickers in this collection (case-insensitive exact match).' + collectionHint,
         },
-        query: {
-          type: 'string',
-          description: 'Case-insensitive keyword matched against description, collection and file name.',
+        keywords: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Case-insensitive keywords matched against description, collection and file name. A sticker matches if ANY keyword matches, so include synonyms (e.g. ["happy", "laugh", "joy"]). At most ' + MAX_KEYWORDS + ' keywords.',
         },
       },
       additionalProperties: false,
@@ -85,13 +103,16 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
         }
 
         const rawCollection = readOption(params, 'collection');
-        const rawQuery = readOption(params, 'query');
         const collection = cleanFilter(rawCollection);
-        const query = cleanFilter(rawQuery);
-        if (collection !== rawCollection || query !== rawQuery) {
+        const keywords = readKeywords(params);
+        const rawKeywordValues = Array.isArray(params.keywords)
+          ? params.keywords.filter((v): v is string => typeof v === 'string')
+          : [];
+        const keywordsSanitized = rawKeywordValues.some((v) => cleanFilter(v) !== v);
+        if (collection !== rawCollection || keywordsSanitized) {
           logWarn(`tool: sanitized filter parameters; ${actor}`);
         }
-        logDebug(`tool: filters applied; ${actor} collection=${collection || '<all>'} query=${query || '<all>'}`);
+        logDebug(`tool: filters applied; ${actor} collection=${collection || '<all>'} keywords=[${keywords.join(', ') || '<all>'}]`);
         const stickers = collectStickers(config, decision.collections);
         logDebug(`tool: scan complete; ${actor} found=${stickers.length}`);
 
@@ -100,10 +121,12 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
           const needle = collection.toLowerCase();
           shown = shown.filter((s) => s.collection.toLowerCase() === needle);
         }
-        if (query !== '') {
-          const needle = query.toLowerCase();
-          shown = shown.filter((s) =>
-            `${s.description} ${s.collection} ${s.key}`.toLowerCase().includes(needle));
+        if (keywords.length > 0) {
+          const needles = keywords.map((k) => k.toLowerCase());
+          shown = shown.filter((s) => {
+            const haystack = `${s.description} ${s.collection} ${s.key}`.toLowerCase();
+            return needles.some((needle) => haystack.includes(needle));
+          });
         }
         logDebug(`tool: filtered; ${actor} shown=${shown.length}`);
 
@@ -131,13 +154,13 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
           lines.push(SETUP_GUIDANCE);
         } else if (noMatch) {
           lines.push(
-            `(No stickers matched the given filters.) Showing a sample of your available stickers; relax the keyword or pick a different valid collection from: ${allowed.join(', ') || 'none'}.`,
+            `(No stickers matched the given filters.) Showing a sample of your available stickers; add more keywords or synonyms, or pick a different valid collection from: ${allowed.join(', ') || 'none'}.`,
           );
         } else {
           lines.push('Pass the absolute path above to your message tool to send that sticker.');
         }
         if (truncated) {
-          lines.push(`Output truncated to ${config.maxItems} stickers; narrow the result with collection or query.`);
+          lines.push(`Output truncated to ${config.maxItems} stickers; narrow the result with collection or keywords.`);
         }
 
         logInfo(`tool: sticker_list succeeded; ${actor} shown=${shown.length} found=${stickers.length} noMatch=${noMatch} truncated=${truncated}`);
