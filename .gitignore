@@ -1,0 +1,41 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# OpenClaw runtime state (local data, not part of the plugin source)
+.openclaw-state/
+.openclaw-home/
+.appdata-local/
+
+# npm cache
+.npm-cache/
+
+# npm auth token — never commit
+.npmrc
+
+# build output
+dist/
+*.tsbuildinfo
+
+# packed artifacts
+*.tgz
+
+# logs and temp files
+*.log
+tmp/
+refs/
+.DS_Store
+Thumbs.db
+
+# editor settings
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# IDE-local data
+.codebuddy/
+
+# local inspection artifacts
+clawhub-scan-*/
+clawhub-scan-*.zip
+reports/

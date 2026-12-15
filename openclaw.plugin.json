@@ -1,0 +1,38 @@
+{
+  "id": "sticker-manager",
+  "name": "StickerManager",
+  "description": "Lists sticker collections allowed for each agent with absolute paths and descriptions, so the model can send them quickly.",
+  "categories": ["other"],
+  "contracts": {
+    "tools": [
+      "sticker_list"
+    ]
+  },
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "stickersDir": {
+        "type": "string",
+        "description": "Absolute path to the directory holding sticker collections. Defaults to $OPENCLAW_STATE_DIR/stickers (or ~/.openclaw/stickers)."
+      },
+      "agentCollections": {
+        "type": "object",
+        "description": "Map of agent id to allowed collection folder names. Empty by default: an agent sees nothing until granted collections. Managed by the user only; tools cannot change it.",
+        "additionalProperties": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "maxItems": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 500,
+        "description": "Maximum number of stickers returned per tool call. Default: 200."
+      }
+    }
+  }
+}

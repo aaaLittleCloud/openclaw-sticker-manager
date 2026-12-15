@@ -1,0 +1,51 @@
+{
+  "name": "openclaw-sticker-manager",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "OpenClaw plugin that lists per-agent sticker collections with absolute paths and descriptions.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.16.0 <25 || >=26.1.0"
+  },
+  "main": "./dist/index.js",
+  "openclaw": {
+    "extensions": [
+      "./dist/index.js"
+    ],
+    "compat": {
+      "pluginApi": ">=2026.11.5"
+    },
+    "build": {
+      "openclawVersion": "2026.11.5"
+    }
+  },
+  "files": [
+    "dist",
+    "openclaw.plugin.json",
+    "README.md",
+    "README.CN-zh.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/clean.mjs && tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "tsx --test --test-isolation=none test/*.test.mjs",
+    "verify": "npm run build && npm test",
+    "cli": "node scripts/cli-run.mjs"
+  },
+  "peerDependencies": {
+    "openclaw": ">=2026.11.5"
+  },
+  "devDependencies": {
+    "openclaw": "2026.11.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "keywords": [
+    "openclaw",
+    "openclaw-plugin",
+    "sticker",
+    "gif",
+    "image"
+  ]
+}
