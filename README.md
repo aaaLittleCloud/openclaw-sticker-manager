@@ -65,10 +65,10 @@ Requires Node.js ≥ 24.16.0 (<25) or ≥ 26.1.0, and OpenClaw ≥ 2026.11.5.
 
 ### 3.1 Users (published package)
 
-Use the scoped name. A bare name resolves against OpenClaw's bundled/official catalog and will not find this community package.
+The `npm:` prefix selects the npm registry explicitly. Without it, a bare name resolves against OpenClaw's bundled/official catalog instead.
 
 ```bash
-openclaw plugins install @aaalittlecloud/openclaw-sticker-manager --accept-capabilities
+openclaw plugins install npm:openclaw-sticker-manager --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json   # status=loaded means success
 ```

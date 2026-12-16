@@ -56,10 +56,10 @@
 
 ### 3.1 使用者（安装已发布包）
 
-要用带 scope 的完整名称。裸名会被解析到 OpenClaw 内置/官方插件目录,找不到这个 community 包。
+`npm:` 前缀用于明确指定 npm registry。不带前缀时，裸名会被解析到 OpenClaw 内置/官方插件目录。
 
 ```bash
-openclaw plugins install @aaalittlecloud/openclaw-sticker-manager --accept-capabilities
+openclaw plugins install npm:openclaw-sticker-manager --accept-capabilities
 openclaw plugins enable sticker-manager
 openclaw plugins inspect sticker-manager --runtime --json   # status=loaded 表示安装成功
 ```

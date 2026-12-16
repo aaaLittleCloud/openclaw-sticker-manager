@@ -4,6 +4,10 @@
   "type": "module",
   "description": "OpenClaw plugin that lists allowed sticker collections with absolute paths and descriptions.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aaaLittleCloud/openclaw-sticker-manager.git"
+  },
   "engines": {
     "node": ">=24.16.0 <25 || >=26.1.0"
   },
