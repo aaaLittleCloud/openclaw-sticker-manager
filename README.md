@@ -39,7 +39,7 @@ Find the agent's workspace directory in OpenClaw (it is the directory OpenClaw u
 
 Put image/GIF files into collection folders. You can write `stickers.json` yourself for custom descriptions, or just drop images in: the plugin creates a missing `stickers.json` for any folder that contains images, listing each image with an empty description (the file name becomes the description). A folder with no images gets no manifest and is not shown to the model.
 
-For the auto-generated manifest, image extensions are `.gif .png .jpg .jpeg .webp .bmp .svg .avif .apng .ico`. For a hand-written `stickers.json`, any file type is accepted as long as it is listed and exists as a real file.
+For the auto-generated manifest, image extensions are `.gif .png .jpg .jpeg .webp .bmp .svg .avif .apng .ico`, and only images directly inside the collection folder are listed. For a hand-written `stickers.json`, any file type is accepted as long as it is listed and exists as a real file, including files in subfolders.
 
 Each agent sees only its own `<workspace>/stickers/`. Different agents can keep completely different sticker sets without any configuration.
 
@@ -55,7 +55,7 @@ Keys are file names relative to the collection folder (`/` separators, no `..`);
 }
 ```
 
-A plain string value is the description; an object value supplies it through `description`. Listed files that do not exist are skipped and reported in the log. The library is scanned once when the tool is created for an agent, so editing a manifest requires an OpenClaw restart to take effect.
+A plain string value is the description; an object value supplies it through `description`. Listed files that do not exist are skipped and reported in the log. Keys may point into subfolders (as in the `nested/3.gif` example), but those entries must be written by hand — automatic manifest generation only lists images directly in the collection folder. The library is scanned once when the tool is created for an agent, so editing a manifest requires an OpenClaw restart to take effect.
 
 ---
 

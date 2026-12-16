@@ -41,7 +41,7 @@ function readOption(params: Record<string, unknown>, key: string): string {
 }
 
 const SETUP_GUIDANCE =
-  '(No sticker files found.) Expected layout: <your workspace>/stickers/<collection>/stickers.json plus the sticker files. Each collection name must be a single folder name; stickers.json maps relative file names to descriptions, e.g. {"1.gif":"Happy cat","nested/2.gif":{"description":"Waving"}}. File keys must use "/" and must not contain "..". Restart OpenClaw after adding or editing stickers.json.';
+  '(No sticker files found.) Expected layout: <your workspace>/stickers/<collection>/stickers.json plus the sticker files. Each collection name must be a single folder name; stickers.json maps relative file names to descriptions, e.g. {"1.gif":"Happy cat","2.gif":{"description":"Waving"}}. File keys may point into subfolders (e.g. "nested/3.gif"), but those entries must be written by hand because automatic manifest generation only lists images directly in the collection folder. File keys must use "/" and must not contain "..". Restart OpenClaw after adding or editing stickers.json.';
 
 /** Reduce a model-supplied filter to one bounded single-line value. */
 function cleanFilter(value: string): string {
