@@ -1,6 +1,6 @@
 {
   "name": "openclaw-sticker-manager",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "type": "module",
   "description": "OpenClaw plugin that lists allowed sticker collections with absolute paths and descriptions.",
   "license": "MIT",
@@ -34,8 +34,7 @@
     "build": "node scripts/clean.mjs && tsc -p tsconfig.json",
     "prepack": "npm run build",
     "test": "tsx --test --test-isolation=none test/*.test.mjs",
-    "verify": "npm run build && npm test",
-    "cli": "node scripts/cli-run.mjs"
+    "verify": "npm run build && npm test"
   },
   "peerDependencies": {
     "openclaw": ">=2026.11.5"

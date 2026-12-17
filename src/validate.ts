@@ -3,14 +3,11 @@
  */
 import path from 'node:path';
 
-/** Collection folder names are single path segments; invalid values yield undefined. */
-export function safeCollectionName(raw: string): string | undefined {
+/** True when a collection folder name is a single safe path segment. */
+export function isValidCollectionName(raw: string): boolean {
   const s = raw.trim();
-  if (s === '' || s.includes('/') || s.includes('\\') || s === '.' || s === '..' || path.isAbsolute(s)
-      || /[\u0000-\u001f\u007f]/.test(s)) {
-    return undefined;
-  }
-  return s;
+  return s !== '' && !s.includes('/') && !s.includes('\\') && s !== '.' && s !== '..'
+    && !path.isAbsolute(s) && !/[\u0000-\u001f\u007f]/.test(s);
 }
 
 /** Trim to a bounded length on Unicode code-point boundaries, never splitting a surrogate pair. */

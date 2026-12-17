@@ -15,7 +15,7 @@ export interface AgentContextLike {
 }
 
 /** Folder name, inside the agent workspace, that holds the collection folders. */
-const STICKERS_FOLDER = 'stickers';
+export const STICKERS_FOLDER = 'stickers';
 
 /** One-line model label from host-supplied metadata; only for diagnostics, never access control. */
 export function describeModel(ctx: AgentContextLike): string {
@@ -40,7 +40,7 @@ function resolveAgentIdStrict(ctx: AgentContextLike): string | undefined {
 }
 
 /** Access decision: the absolute stickers root inside this agent's workspace. */
-export interface AccessDecision {
+interface AccessDecision {
   allowed: boolean;
   agentId?: string;
   /** Absolute path to <workspaceDir>/stickers, present only when access is allowed. */

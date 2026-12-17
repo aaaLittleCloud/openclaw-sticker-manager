@@ -65,8 +65,6 @@ Requires Node.js ≥ 24.16.0 (<25) or ≥ 26.1.0, and OpenClaw ≥ 2026.11.5.
 
 ### 3.1 Users (published package)
 
-The `npm:` prefix selects the npm registry explicitly. Without it, a bare name resolves against OpenClaw's bundled/official catalog instead.
-
 ```bash
 openclaw plugins install npm:openclaw-sticker-manager --accept-capabilities
 openclaw plugins enable sticker-manager
@@ -126,22 +124,28 @@ Typical use: the model calls `sticker_list`, picks a suitable description, then 
 
 ## 5. Status command
 
-`/sticker` is a read-only status command for the user; it does not go through the model. It reports how many collections contain usable stickers and the total number of usable stickers in the current agent's own workspace:
+`/sticker` is a read-only report for the user; it bypasses the model. It shows the current agent's usable collection count and usable sticker count, plus the number of skipped entries when any exist:
 
 ```
-StickerManager: 2 collections, 4 usable stickers.
-Use /sticker verbose for a per-collection count breakdown.
+StickerManager: 2 collections, 4 usable stickers; 3 issues found.
+Use /sticker verbose for the breakdown and issue details.
 ```
 
-`/sticker verbose` adds a per-collection count breakdown and nothing else:
+`/sticker verbose` adds per-collection counts and the reason each entry was skipped:
 
 ```
-StickerManager: 2 collections, 4 usable stickers.
+StickerManager: 2 collections, 4 usable stickers; 3 issues found.
 - cat-meme: 3
 - daily: 1
+Issues:
+- cat-meme: sticker file missing or not a regular file: missing.gif
+- cat-meme: skipped unsafe file key: ../outside.gif
+- cat-meme: skipped unsafe file key: a/../1.gif
 ```
 
-The count uses the same usable-sticker scan as `sticker_list`: only collections that actually yield a sticker are counted, and entries whose files are missing or linked are excluded. It is read-only — it never creates or edits `stickers.json`. With no trusted agent or no resolvable workspace it returns a single denial line. It is restricted to authorized senders.
+Issues cover invalid collection names, unusable collection folders, missing, unreadable, malformed or oversized `stickers.json`, images without a manifest, unsafe file keys and missing or linked sticker files. Verbose caps the list at 20 and notes the remainder. A missing `stickers` folder is normal and is not reported as an issue.
+
+Counts come from the same usable-sticker scan as `sticker_list`. The command writes nothing. Without a trusted agent or a resolvable workspace it returns one denial line; only authorized senders can run it.
 
 ---
 
@@ -163,7 +167,7 @@ Log levels:
 | Level | Example reason |
 | --- | --- |
 | debug | Every `sticker_list` call is traced step by step: start, filters, filtering, fallback, truncation; setup and the single library scan (authorization, scan complete, collection scan start/finish, manifest loading) happen when the tool is created. Middle steps log only their own values; agent and model are recorded once per call. Quiet by default — enable with `logging.level=debug` (or `OPENCLAW_LOG_LEVEL=debug`). |
-| info | Major stages: config resolved at registration, manifest bootstrap complete, plugin registered, each successful `sticker_list` call with shown/found/truncated counts, and each successful `/sticker` call with collection/sticker counts. Written to the file log at the default `info` level. |
+| info | Major stages: config resolved at registration, manifest bootstrap complete, plugin registered, each successful `sticker_list` call with shown/found/truncated counts, and each successful `/sticker` call with collection/sticker/issue counts. Written to the file log at the default `info` level. |
 | warn | Invalid config value, unsafe collection or file name, unreadable or malformed `stickers.json`, missing/linked sticker file, sanitized filter, denied access, stickers folder that is a file or a symlink. |
 | error | Tool execution failure, registration failure. A missing stickers folder is an expected unconfigured state logged at debug. |
 

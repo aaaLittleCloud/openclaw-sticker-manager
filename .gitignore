@@ -34,8 +34,3 @@ Thumbs.db
 
 # IDE-local data
 .codebuddy/
-
-# local inspection artifacts
-clawhub-scan-*/
-clawhub-scan-*.zip
-reports/

@@ -1,7 +1,7 @@
 {
   "id": "sticker-manager",
   "name": "StickerManager",
-  "description": "Lists sticker collections from each agent own workspace with absolute paths and descriptions, so the model can send them quickly.",
+  "description": "Lists sticker collections from each agent's own workspace with absolute paths and descriptions, so the model can send them quickly.",
   "categories": ["other"],
   "contracts": {
     "tools": [

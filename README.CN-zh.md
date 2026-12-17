@@ -56,8 +56,6 @@
 
 ### 3.1 使用者（安装已发布包）
 
-`npm:` 前缀用于明确指定 npm registry。不带前缀时，裸名会被解析到 OpenClaw 内置/官方插件目录。
-
 ```bash
 openclaw plugins install npm:openclaw-sticker-manager --accept-capabilities
 openclaw plugins enable sticker-manager
@@ -112,22 +110,28 @@ openclaw plugins inspect sticker-manager --runtime --json
 
 ## 5. 状态命令
 
-`/sticker` 是给用户用的只读状态命令，不经过模型。它报告当前 agent 自己的工作区里有多少个含有效表情的合集，以及有效表情总数：
+`/sticker` 是给用户用的只读状态命令，不经过模型。它报告当前 agent 工作区里含有效表情的合集数、有效表情总数；如果有条目被跳过，还会给出问题数量：
 
 ```
-StickerManager: 2 collections, 4 usable stickers.
-Use /sticker verbose for a per-collection count breakdown.
+StickerManager: 2 collections, 4 usable stickers; 3 issues found.
+Use /sticker verbose for the breakdown and issue details.
 ```
 
-`/sticker verbose` 只追加按合集的数量明细，不含其他内容：
+`/sticker verbose` 追加按合集的数量明细，以及每条被跳过条目的原因：
 
 ```
-StickerManager: 2 collections, 4 usable stickers.
+StickerManager: 2 collections, 4 usable stickers; 3 issues found.
 - cat-meme: 3
 - daily: 1
+Issues:
+- cat-meme: sticker file missing or not a regular file: missing.gif
+- cat-meme: skipped unsafe file key: ../outside.gif
+- cat-meme: skipped unsafe file key: a/../1.gif
 ```
 
-计数和 `sticker_list` 用的是同一套有效表情扫描：只统计确实产出表情的合集，文件缺失或为链接的条目不计入。它是只读的，不会创建或修改 `stickers.json`。拿不到可信 agent 或无法解析工作区时，只返回一行拒绝提示。该命令仅限授权用户使用。
+问题包括：非法合集名、不可用的合集目录、`stickers.json` 缺失或无法读取、格式错误或超限、有图片却没有清单、不安全的文件键、表情文件缺失或为链接。verbose 最多列出 20 条，其余只提示数量。`stickers` 目录不存在属于正常情况，不算问题。
+
+计数和 `sticker_list` 用的是同一套有效表情扫描。该命令不写任何文件。拿不到可信 agent 或无法解析工作区时，只返回一行拒绝提示；仅限授权用户使用。
 
 ## 6. 验证
 
@@ -145,7 +149,7 @@ node scripts/register-smoke.mjs         # 校验注册出的工具与调用路�
 | 级别 | 典型原因 |
 | --- | --- |
 | debug | 每次 `sticker_list` 调用逐步记录：开始、过滤、过滤结果、回退、截断；准备工作和唯一一次表情库扫描（鉴权、扫描完成、合集扫描开始/结束、manifest 加载）在创建工具时记录。中间步骤只记自身数值，agent 与模型每次调用只记一次。默认不输出，用 `logging.level=debug`（或 `OPENCLAW_LOG_LEVEL=debug`）开启。 |
-| info | 重要阶段：注册时配置解析完成、清单补齐完成、插件注册完成、每次 `sticker_list` 成功调用（含 shown/found/truncated 计数）、每次 `/sticker` 成功调用（含合集数与表情数）。默认 `info` 级别即写入日志文件。 |
+| info | 重要阶段：注册时配置解析完成、清单补齐完成、插件注册完成、每次 `sticker_list` 成功调用（含 shown/found/truncated 计数）、每次 `/sticker` 成功调用（含合集数、表情数与问题数）。默认 `info` 级别即写入日志文件。 |
 | warn | 配置值非法、合集名或文件名不安全、`stickers.json` 无法读取或格式错误、表情文件缺失或为链接、过滤词被清洗、访问被拒绝、stickers 目录是文件或符号链接。 |
 | error | 工具执行失败、插件注册失败。stickers 目录不存在属于「尚未配置」的正常状态，记在 debug 级别。 |
 

@@ -8,7 +8,7 @@ export default definePluginEntry({
   id: 'sticker-manager',
   name: 'StickerManager',
   description:
-    'Lists sticker collections from each agent own workspace with absolute paths and descriptions, so the model can send them quickly.',
+    "Lists sticker collections from each agent's own workspace with absolute paths and descriptions, so the model can send them quickly.",
   register(api) {
     setLogger(api.logger);
     try {

@@ -80,7 +80,7 @@ let commandOk = false;
 try {
   const res = await cmd.handler({ agentId: 'main', config: cmdConfig, args: 'verbose' });
   commandOk = cmd.name === 'sticker'
-    && /^StickerManager: 1 collections, 1 usable stickers\./.test(res.text)
+    && /^StickerManager: 1 collection, 1 usable sticker\./.test(res.text)
     && /- daily: 1$/.test(res.text);
   console.log('/sticker preview:', res.text.replace(/\n/g, ' | '));
 } catch (error) {

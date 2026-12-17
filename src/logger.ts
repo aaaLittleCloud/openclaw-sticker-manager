@@ -6,7 +6,7 @@
  */
 import { truncate } from './validate.js';
 
-export interface Logger {
+interface Logger {
   debug?: (message: string) => void;
   info: (message: string) => void;
   warn: (message: string) => void;
