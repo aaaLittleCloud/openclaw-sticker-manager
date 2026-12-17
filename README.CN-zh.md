@@ -110,14 +110,33 @@ openclaw plugins inspect sticker-manager --runtime --json
 
 典型用法：模型想发表情包时先调用 `sticker_list`，挑一个合适的说明，再把返回的绝对路径传给自己的 `message` 工具发送。如果筛选条件没有匹配项，结果会展示该 agent 可用表情包的一个样本（仍受 `maxItems` 上限约束），并提示模型补充更多关键词或同义词，或换一个合法的合集；如果表情库为空，结果会给出目录结构和 `stickers.json` 格式说明。
 
-## 5. 验证
+## 5. 状态命令
+
+`/sticker` 是给用户用的只读状态命令，不经过模型。它报告当前 agent 自己的工作区里有多少个含有效表情的合集，以及有效表情总数：
+
+```
+StickerManager: 2 collections, 4 usable stickers.
+Use /sticker verbose for a per-collection count breakdown.
+```
+
+`/sticker verbose` 只追加按合集的数量明细，不含其他内容：
+
+```
+StickerManager: 2 collections, 4 usable stickers.
+- cat-meme: 3
+- daily: 1
+```
+
+计数和 `sticker_list` 用的是同一套有效表情扫描：只统计确实产出表情的合集，文件缺失或为链接的条目不计入。它是只读的，不会创建或修改 `stickers.json`。拿不到可信 agent 或无法解析工作区时，只返回一行拒绝提示。该命令仅限授权用户使用。
+
+## 6. 验证
 
 ```bash
 npm run verify                          # 构建 + 单元测试
 node scripts/register-smoke.mjs         # 校验注册出的工具与调用路径
 ```
 
-## 6. 日志
+## 7. 日志
 
 所有日志通过 `api.logger` 写入宿主日志，统一以 `sticker-manager:` 开头，消息会标明涉及的 agent、工作区、合集、文件和具体值。工具层日志还会带上发起请求的模型 id（`agent=… model=<provider>/<modelId>`），取自宿主可信的 `activeModel` 元数据；宿主未提供时显示 `<unknown-model>`。插件不会向宿主抛异常：注册失败和工具执行错误都会被捕获、记录，并以工具结果返回。
 
@@ -126,7 +145,7 @@ node scripts/register-smoke.mjs         # 校验注册出的工具与调用路�
 | 级别 | 典型原因 |
 | --- | --- |
 | debug | 每次 `sticker_list` 调用逐步记录：开始、过滤、过滤结果、回退、截断；准备工作和唯一一次表情库扫描（鉴权、扫描完成、合集扫描开始/结束、manifest 加载）在创建工具时记录。中间步骤只记自身数值，agent 与模型每次调用只记一次。默认不输出，用 `logging.level=debug`（或 `OPENCLAW_LOG_LEVEL=debug`）开启。 |
-| info | 重要阶段：注册时配置解析完成、清单补齐完成、插件注册完成、每次 `sticker_list` 成功调用（含 shown/found/truncated 计数）。默认 `info` 级别即写入日志文件。 |
+| info | 重要阶段：注册时配置解析完成、清单补齐完成、插件注册完成、每次 `sticker_list` 成功调用（含 shown/found/truncated 计数）、每次 `/sticker` 成功调用（含合集数与表情数）。默认 `info` 级别即写入日志文件。 |
 | warn | 配置值非法、合集名或文件名不安全、`stickers.json` 无法读取或格式错误、表情文件缺失或为链接、过滤词被清洗、访问被拒绝、stickers 目录是文件或符号链接。 |
 | error | 工具执行失败、插件注册失败。stickers 目录不存在属于「尚未配置」的正常状态，记在 debug 级别。 |
 
@@ -134,7 +153,7 @@ node scripts/register-smoke.mjs         # 校验注册出的工具与调用路�
 
 ---
 
-## 7. 安全边界
+## 8. 安全边界
 
 - 插件不改配置；除「为含图片的合集目录生成缺失的 `stickers.json`」外不写文件，且绝不覆盖已有清单。
 - 跳过符号链接；`stickers.json` 里的文件名会校验，任何路径都不能逃出所属合集目录或 agent 工作区。

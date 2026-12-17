@@ -7,6 +7,7 @@ import { resolveConfig } from '../src/config.ts';
 import { authorizeTool } from '../src/permissions.ts';
 import { collectStickers, bootstrapManifests } from '../src/stickers.ts';
 import { createStickerTool } from '../src/tools.ts';
+import { createStickerCommand, resolveStickerRoot } from '../src/command.ts';
 import { setLogger } from '../src/logger.ts';
 
 const captured = { debug: [], info: [], warn: [], error: [] };
@@ -422,4 +423,85 @@ test('keywords match description and file name but not collection name', async (
   assert.equal(res.details.ok, true);
   assert.match(res.content[0].text, /No stickers matched the given filters/,
     'a collection name is not a keyword match');
+});
+
+/** Build a host-shaped config that pins each agent to its own workspace dir. */
+function commandConfig(agents) {
+  return { agents: { list: agents.map((id) => ({ id, workspace: workspace(id).dir })) } };
+}
+
+test('/sticker reports usable collection and sticker counts for the current agent', async () => {
+  const cmd = createStickerCommand();
+  assert.equal(cmd.name, 'sticker');
+  assert.equal(cmd.acceptsArgs, true);
+  assert.equal(cmd.requireAuth, true);
+
+  const res = await cmd.handler({ agentId: 'main', config: commandConfig(['main']), args: '' });
+  assert.match(res.text, /^StickerManager: 2 collections, 4 usable stickers\./);
+  assert.match(res.text, /Use \/sticker verbose/);
+  assert.equal(/collections?=/.test(res.text), false, 'default output stays a short count');
+  assert.equal(/path=/.test(res.text), false, 'no absolute paths in default output');
+});
+
+test('/sticker verbose adds a per-collection breakdown without sticker paths', async () => {
+  const cmd = createStickerCommand();
+  const res = await cmd.handler({ agentId: 'main', config: commandConfig(['main']), args: 'verbose' });
+  assert.equal(res.text.split('\n')[0], 'StickerManager: 2 collections, 4 usable stickers.');
+  assert.match(res.text, /- cat-meme: 3\n/);
+  assert.match(res.text, /- daily: 1$/);
+  assert.equal(/path=/.test(res.text), false, 'verbose counts only, no file paths');
+  assert.equal(/desc=/.test(res.text), false, 'verbose counts only, no descriptions');
+});
+
+test('/sticker is isolated to the current agent workspace and handles empty libraries', async () => {
+  const cmd = createStickerCommand();
+  const cfg = commandConfig(['main', 'other', 'empty']);
+  const other = await cmd.handler({ agentId: 'other', config: cfg, args: 'VERBOSE extra' });
+  assert.match(other.text, /^StickerManager: 1 collections, 1 usable stickers\./);
+  assert.match(other.text, /- daily: 1$/);
+  assert.equal(/cat-meme/.test(other.text), false, 'no sticker counts from another workspace');
+
+  const empty = await cmd.handler({ agentId: 'empty', config: cfg, args: 'verbose' });
+  assert.match(empty.text, /^StickerManager: 0 collections, 0 usable stickers\./);
+  assert.match(empty.text, /No collections with usable stickers\./);
+});
+
+test('/sticker is fail-closed without a trusted agent id or a resolvable workspace', async () => {
+  const cmd = createStickerCommand();
+  for (const ctx of [
+    { config: commandConfig(['main']) },
+    { agentId: 'main' },
+    { args: 'verbose' },
+    {},
+  ]) {
+    const res = await cmd.handler(ctx);
+    assert.match(res.text, /no usable sticker workspace is available/i);
+  }
+  assert.equal(resolveStickerRoot('', commandConfig(['main'])), undefined);
+  assert.equal(resolveStickerRoot('main', undefined), undefined);
+  assert.equal(resolveStickerRoot('main', commandConfig(['main'])), main.root);
+});
+
+test('/sticker logs each stage and never throws on a broken workspace', async () => {
+  captured.debug.length = 0;
+  captured.info.length = 0;
+  captured.warn.length = 0;
+  const cmd = createStickerCommand();
+  await cmd.handler({ agentId: 'main', config: commandConfig(['main']), args: 'verbose' });
+  for (const step of ['/sticker start', '/sticker scan complete', '/sticker succeeded']) {
+    const level = step === '/sticker succeeded' ? captured.info : captured.debug;
+    assert.ok(level.some((m) => m.includes(step)), `${step} logged`);
+  }
+  assert.ok(captured.info.some((m) => m.includes('/sticker succeeded') && m.includes('agent=main')),
+    'success stage carries the agent id');
+
+  // A host resolver failure (no config) is denied and logged without throwing.
+  const broken = await cmd.handler({ agentId: 'ghost' });
+  assert.match(broken.text, /no usable sticker workspace/);
+  assert.ok(captured.warn.some((m) => m.includes('/sticker access denied')), 'denial logged at warn');
+
+  for (const level of [captured.debug, captured.info, captured.warn]) {
+    assert.ok(level.every((m) => m.startsWith('sticker-manager:')), 'prefix present');
+    assert.ok(level.every((m) => !m.includes('\n')), 'single-line');
+  }
 });

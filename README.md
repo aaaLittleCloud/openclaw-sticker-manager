@@ -124,7 +124,28 @@ Typical use: the model calls `sticker_list`, picks a suitable description, then 
 
 ---
 
-## 5. Verify
+## 5. Status command
+
+`/sticker` is a read-only status command for the user; it does not go through the model. It reports how many collections contain usable stickers and the total number of usable stickers in the current agent's own workspace:
+
+```
+StickerManager: 2 collections, 4 usable stickers.
+Use /sticker verbose for a per-collection count breakdown.
+```
+
+`/sticker verbose` adds a per-collection count breakdown and nothing else:
+
+```
+StickerManager: 2 collections, 4 usable stickers.
+- cat-meme: 3
+- daily: 1
+```
+
+The count uses the same usable-sticker scan as `sticker_list`: only collections that actually yield a sticker are counted, and entries whose files are missing or linked are excluded. It is read-only — it never creates or edits `stickers.json`. With no trusted agent or no resolvable workspace it returns a single denial line. It is restricted to authorized senders.
+
+---
+
+## 6. Verify
 
 ```bash
 npm run verify                          # build + unit tests
@@ -133,7 +154,7 @@ node scripts/register-smoke.mjs         # verify the registered tool and its cal
 
 ---
 
-## 6. Logging
+## 7. Logging
 
 All logs are written through `api.logger`, prefixed with `sticker-manager:`. Messages name the affected agent, workspace, collection, file and value. Tool-level lines also include the requesting model id (`agent=… model=<provider>/<modelId>`), taken from the host's trusted `activeModel` metadata; when the host does not provide it, `<unknown-model>` is shown. The plugin never throws at the host: registration failures and tool errors are caught, logged, and returned as a tool result.
 
@@ -142,7 +163,7 @@ Log levels:
 | Level | Example reason |
 | --- | --- |
 | debug | Every `sticker_list` call is traced step by step: start, filters, filtering, fallback, truncation; setup and the single library scan (authorization, scan complete, collection scan start/finish, manifest loading) happen when the tool is created. Middle steps log only their own values; agent and model are recorded once per call. Quiet by default — enable with `logging.level=debug` (or `OPENCLAW_LOG_LEVEL=debug`). |
-| info | Major stages: config resolved at registration, manifest bootstrap complete, plugin registered, and each successful `sticker_list` call with shown/found/truncated counts. Written to the file log at the default `info` level. |
+| info | Major stages: config resolved at registration, manifest bootstrap complete, plugin registered, each successful `sticker_list` call with shown/found/truncated counts, and each successful `/sticker` call with collection/sticker counts. Written to the file log at the default `info` level. |
 | warn | Invalid config value, unsafe collection or file name, unreadable or malformed `stickers.json`, missing/linked sticker file, sanitized filter, denied access, stickers folder that is a file or a symlink. |
 | error | Tool execution failure, registration failure. A missing stickers folder is an expected unconfigured state logged at debug. |
 
@@ -150,7 +171,7 @@ During unit tests and direct calls, where no host logger exists, messages go to 
 
 ---
 
-## 7. Safety boundaries
+## 8. Safety boundaries
 
 - The plugin changes no config. It reads directories and resolves paths; the only file it may write is a missing `stickers.json` in a collection folder that already holds images, and it never overwrites an existing one.
 - Symlinks are skipped and file names from `stickers.json` are validated, so no path can escape its collection folder or the agent's workspace.

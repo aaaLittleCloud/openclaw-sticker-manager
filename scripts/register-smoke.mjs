@@ -5,6 +5,7 @@ import path from 'node:path';
 import entry from '../dist/index.js';
 
 const tools = [];
+const commands = [];
 const workspaceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sticker-smoke-'));
 const root = path.join(workspaceDir, 'stickers');
 fs.mkdirSync(path.join(root, 'daily'), { recursive: true });
@@ -24,10 +25,11 @@ const api = {
       tools.push(tool);
     }
   },
+  registerCommand: (command) => { commands.push(command); },
 };
 entry.register(api);
 
-// cli-metadata stage must not register tools or touch runtime.
+// cli-metadata stage must not register tools or commands, or touch runtime.
 let cliMetaOk = true;
 try {
   entry.register({
@@ -35,6 +37,7 @@ try {
     registrationMode: 'cli-metadata',
     on: () => { throw new Error('hooks must not be registered in cli-metadata'); },
     registerTool: () => { throw new Error('tools must not be registered in cli-metadata'); },
+    registerCommand: () => { throw new Error('commands must not be registered in cli-metadata'); },
     runtime: {},
   });
 } catch (error) {
@@ -62,6 +65,7 @@ try {
     registrationMode: 'full',
     on: () => {},
     registerTool: (tool) => { deniedTool = typeof tool === 'function' ? tool({ agentId: 'main' }) : tool; },
+    registerCommand: () => {},
   };
   entry.register(denyApi);
   const res = await deniedTool.execute('smoke-deny', {});
@@ -69,12 +73,26 @@ try {
 } catch (error) {
   console.error('DENY SMOKE: failed', error);
 }
+// The /sticker command must be registered and report counts for the current agent.
+const cmd = commands[0];
+const cmdConfig = { agents: { list: [{ id: 'main', workspace: workspaceDir }] } };
+let commandOk = false;
+try {
+  const res = await cmd.handler({ agentId: 'main', config: cmdConfig, args: 'verbose' });
+  commandOk = cmd.name === 'sticker'
+    && /^StickerManager: 1 collections, 1 usable stickers\./.test(res.text)
+    && /- daily: 1$/.test(res.text);
+  console.log('/sticker preview:', res.text.replace(/\n/g, ' | '));
+} catch (error) {
+  console.error('COMMAND SMOKE: /sticker threw', error);
+}
+
 fs.rmSync(workspaceDir, { recursive: true, force: true });
 
-if (toolsOk && toolOk && cliMetaOk && denyOk) {
+if (toolsOk && toolOk && cliMetaOk && denyOk && commandOk) {
   console.log('SMOKE: PASS');
   process.exit(0);
 } else {
-  console.error('SMOKE: FAIL', { toolsOk, toolOk, cliMetaOk, denyOk, names });
+  console.error('SMOKE: FAIL', { toolsOk, toolOk, cliMetaOk, denyOk, commandOk, names });
   process.exit(1);
 }

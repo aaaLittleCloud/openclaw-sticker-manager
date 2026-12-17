@@ -1,6 +1,7 @@
 import { definePluginEntry } from 'openclaw/plugin-sdk/plugin-entry';
 import { resolveConfig } from './src/config.js';
 import { createStickerTool } from './src/tools.js';
+import { createStickerCommand } from './src/command.js';
 import { setLogger, logInfo, logError } from './src/logger.js';
 
 export default definePluginEntry({
@@ -24,7 +25,10 @@ export default definePluginEntry({
         (toolContext) => createStickerTool(config, toolContext),
         { optional: false },
       );
-      logInfo('registration complete; tool=sticker_list');
+
+      // Slash command: read-only status snapshot for the active agent's own workspace.
+      api.registerCommand(createStickerCommand());
+      logInfo('registration complete; tool=sticker_list command=/sticker');
     } catch (error) {
       logError('registration failed; plugin stays dormant', error);
     }
