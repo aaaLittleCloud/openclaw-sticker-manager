@@ -72,6 +72,34 @@ function readKeywords(params: Record<string, unknown>): KeywordsResult {
   return { values, sanitized };
 }
 
+/** True when a keyword contains non-ASCII letters (e.g. CJK), which have no word boundaries. */
+function hasNonAsciiLetters(keyword: string): boolean {
+  return /[^\x00-\x7f]/.test(keyword);
+}
+
+/** Escape a literal keyword for safe use inside a regular expression. */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Match one keyword against the searchable text (lower-cased by the caller).
+ * Non-ASCII keywords use substring matching, since scripts like Chinese have no word boundaries.
+ * ASCII keywords must be a whole word, so short tokens such as "a" or "f" cannot match inside
+ * "cat" and silently widen an "any" search to the whole library.
+ */
+function keywordMatches(haystack: string, keyword: string): boolean {
+  if (hasNonAsciiLetters(keyword)) return haystack.includes(keyword);
+  const escaped = escapeRegExp(keyword);
+  return new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`).test(haystack);
+}
+
+/** Searchable text: description plus file name with its extension stripped, lower-cased. */
+function searchableText(sticker: StickerEntry): string {
+  const withoutExtension = sticker.key.replace(/\.[^./]+$/, '');
+  return `${sticker.description} ${withoutExtension}`.toLowerCase();
+}
+
 /** Deterministic sample: one sticker per collection, then fill in scan order up to the limit. */
 function sampleStickers(stickers: StickerEntry[], limit: number): StickerEntry[] {
   if (stickers.length <= limit) return stickers;
@@ -120,10 +148,16 @@ interface PageRead {
   note: string;
 }
 
+/** True when the model explicitly supplied a page value. */
+function hasPage(params: Record<string, unknown>): boolean {
+  const raw = params.page;
+  return raw !== undefined && raw !== null && !(typeof raw === 'string' && raw.trim() === '');
+}
+
 /** Read a 1-based page number. Invalid or out-of-range values are clamped and reported to the model. */
 function readPage(params: Record<string, unknown>, totalPages: number): PageRead {
   const raw = params.page;
-  const supplied = raw !== undefined && raw !== null && !(typeof raw === 'string' && raw.trim() === '');
+  const supplied = hasPage(params);
   let requested = 1;
   let valid = false;
   if (typeof raw === 'number' && Number.isInteger(raw)) {
@@ -173,7 +207,7 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
     name: 'sticker_list',
     label: 'Sticker list',
     description:
-      "List stickers from your own workspace. Each result gives a sticker's description and absolute path. To send one, pass its absolute path to your message tool. Steps: (1) call this tool, optionally filtering with collection and keywords; (2) pick a fitting description; (3) stop searching and send that sticker's path. Do not keep paging once you have a good match. Filtering: collection is an exact, case-insensitive collection name. keywords match the description and file name, combined by keywordMode. keywordMode='any' (default, OR) keeps a sticker if any keyword matches — add synonyms to get more results, remove keywords to get fewer. keywordMode='all' (AND) keeps a sticker only if every keyword matches — add keywords to get fewer results, remove keywords to get more. If you get too many results, narrow with collection or keywordMode='all'; if too few, widen as above. Results come in pages; set page to jump to a specific one." + collectionHint + pagesHint,
+      "List stickers from your own workspace. Each result gives a sticker's description and absolute path. To send one, pass its absolute path to your message tool. Steps: (1) call this tool, optionally filtering with collection and keywords; (2) pick a fitting description; (3) stop searching and send that sticker's path. Do not keep paging once you have a good match. Filtering: collection is an exact, case-insensitive collection name. keywords match the description and file name, combined by keywordMode. ASCII keywords match whole words only (a short letter like 'a' or 'f' will not match inside another word); file extensions are ignored; non-ASCII keywords such as Chinese match as substrings. keywordMode='any' (default, OR) keeps a sticker if any keyword matches — add synonyms to get more results, remove keywords to get fewer. keywordMode='all' (AND) keeps a sticker only if every keyword matches — add keywords to get fewer results, remove keywords to get more. If you get too many results, narrow with collection or keywordMode='all'; if too few, widen as above. A call with no filters returns a small sample; set page to browse the full library or jump to a specific page." + collectionHint + pagesHint,
     parameters: {
       type: 'object',
       properties: {
@@ -181,6 +215,7 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
         keywords: {
           type: 'array',
           items: { type: 'string' },
+          maxItems: MAX_KEYWORDS,
           description: 'Keywords matched against description and file name; see keywordMode. At most ' + MAX_KEYWORDS + '.',
         },
         keywordMode: {
@@ -208,6 +243,9 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
         const collection = cleanFilter(rawCollection);
         const { values: keywords, sanitized: keywordsSanitized } = readKeywords(params);
         const keywordMode = readKeywordMode(params);
+        // No narrowing signal and no explicit page means "show me a few", so sample instead of
+        // dumping the whole library. Supplying page is the escape hatch for browsing everything.
+        const unfiltered = collection === '' && keywords.length === 0 && !hasPage(params);
         if (collection !== rawCollection || keywordsSanitized) {
           logWarn(`tool: sanitized filter parameters; ${actor}`);
         }
@@ -221,22 +259,22 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
         if (keywords.length > 0) {
           const needles = keywords.map((k) => k.toLowerCase());
           const matches = keywordMode === 'all'
-            ? (haystack: string) => needles.every((needle) => haystack.includes(needle))
-            : (haystack: string) => needles.some((needle) => haystack.includes(needle));
-          shown = shown.filter((s) => matches(`${s.description} ${s.key}`.toLowerCase()));
+            ? (haystack: string) => needles.every((needle) => keywordMatches(haystack, needle))
+            : (haystack: string) => needles.some((needle) => keywordMatches(haystack, needle));
+          shown = shown.filter((s) => matches(searchableText(s)));
         }
         logDebug(`tool: filtered; shown=${shown.length}`);
 
-        // A filter that matches nothing, or keywords supplied but all empty, returns a bounded
-        // deterministic sample so one call never floods the context with the whole library.
+        // No usable filter (no keywords, no collection, no page) or a filter that matches nothing
+        // returns a bounded deterministic sample so one call never floods the context.
         const noMatch = shown.length === 0 && stickers.length > 0;
-        const emptyKeywords = Array.isArray(params.keywords) && keywords.length === 0;
         if (noMatch) {
           shown = sampleStickers(stickers, NO_MATCH_SAMPLE_SIZE);
           logDebug(`tool: no filter match; sampled=${shown.length}`);
-        } else if (emptyKeywords && stickers.length > 0) {
-          shown = sampleStickers(shown, NO_MATCH_SAMPLE_SIZE);
-          logDebug(`tool: empty keywords; sampled=${shown.length}`);
+        } else if (unfiltered && stickers.length > 0) {
+          // Fit the sample on one page so its counts never disagree with what `page` really returns.
+          shown = sampleStickers(shown, Math.min(NO_MATCH_SAMPLE_SIZE, config.maxItems));
+          logDebug(`tool: unfiltered call; sampled=${shown.length}`);
         }
 
         const total = shown.length;
@@ -267,9 +305,9 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
           lines.push(
             `(No stickers matched the given filters.) Showing up to ${NO_MATCH_SAMPLE_SIZE} examples from your available stickers. To widen the search, ${widenHint(keywordMode)}; or pick a different valid collection from: ${available.join(', ') || 'none'}.`,
           );
-        } else if (emptyKeywords) {
+        } else if (unfiltered) {
           lines.push(
-            `(No usable keywords were supplied, so no keyword filter was applied.) Showing up to ${NO_MATCH_SAMPLE_SIZE} examples instead of the whole library. Supply keywords to narrow, or omit them and use page to see the full library.`,
+            `(No collection, keywords or page were supplied.) Showing up to ${NO_MATCH_SAMPLE_SIZE} examples instead of the whole library. Supply keywords or a collection to narrow, or set page to browse the full library. Pick a fitting one and pass its absolute path to your message tool to send it.`,
           );
         } else {
           lines.push('Pass the absolute path above to your message tool to send that sticker.');
@@ -281,7 +319,7 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
           lines.push(`This is page ${page} of ${totalPages} (${total} stickers, ${pageSize} per page). ${narrowHint(keywordMode)}${laterPages} If a listed sticker fits your need, stop paging and send its absolute path.`);
         }
 
-        logInfo(`tool: sticker_list succeeded; ${actor} shown=${shown.length} found=${stickers.length} noMatch=${noMatch} emptyKeywords=${emptyKeywords} mode=${keywordMode} page=${page} pages=${totalPages}`);
+        logInfo(`tool: sticker_list succeeded; ${actor} shown=${shown.length} found=${stickers.length} noMatch=${noMatch} unfiltered=${unfiltered} mode=${keywordMode} page=${page} pages=${totalPages}`);
         return ok(lines.join('\n'));
       } catch (error) {
         logError(`tool: sticker_list failed; ${actor}`, error);

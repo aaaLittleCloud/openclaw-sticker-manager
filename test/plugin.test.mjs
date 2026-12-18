@@ -216,10 +216,10 @@ test('sticker_list filters by collection and keywords across all workspace colle
   assert.equal(await count({ keywords: ['not-present'] }), 4, 'no match falls back to a sample capped at five (library has four)');
   assert.equal(await count({ keywords: [] }), 4, 'empty keyword list samples the library (4 is under the cap)');
   const emptyRes = await tool.execute('c', { keywords: [] });
-  assert.match(emptyRes.content[0].text, /No usable keywords were supplied, so no keyword filter was applied/);
-  assert.match(emptyRes.content[0].text, /omit them and use page to see the full library/);
+  assert.match(emptyRes.content[0].text, /No collection, keywords or page were supplied/);
+  assert.match(emptyRes.content[0].text, /set page to browse the full library/);
   const blankRes = await tool.execute('c', { keywords: ['', '  '] });
-  assert.match(blankRes.content[0].text, /No usable keywords were supplied/,
+  assert.match(blankRes.content[0].text, /No collection, keywords or page were supplied/,
     'blank strings count as empty keywords');
   assert.equal(await count({ keywords: ['dazed', 'dazed'] }), 1, 'duplicate keywords are deduplicated');
   const many = ['dazed', ...Array.from({ length: 30 }, (_, i) => `word-${i}`)];
@@ -271,6 +271,8 @@ test('sticker_list schema validates values while keeping host error dumps short'
   assert.deepEqual(tool.parameters.properties.keywordMode.enum, ['any', 'all'],
     'the host rejects an unexpected mode before calling the tool');
   assert.equal(tool.parameters.properties.page.minimum, 1);
+  assert.equal(tool.parameters.properties.keywords.maxItems, 20,
+    'the host caps the keyword count instead of silently truncating extra words');
   assert.ok(JSON.stringify(tool.parameters).length < 900,
     'schema stays short so a validation error does not dump a long description');
   assert.match(tool.description, /Each page holds/,
@@ -331,7 +333,16 @@ test('sticker_list no-match sample is deterministic, capped at five and covers e
   const empty = await tool.execute('c', { keywords: [] });
   const emptyKeys = empty.content[0].text.match(/^- collection=([^ ]+) \|/gm) ?? [];
   assert.equal(emptyKeys.length, 5, 'empty keywords sample is capped at five, not all eight');
-  assert.match(empty.content[0].text, /No usable keywords were supplied/);
+  assert.match(empty.content[0].text, /No collection, keywords or page were supplied/);
+
+  // A bare {} call must not dump all eight stickers either.
+  const bare = await tool.execute('c', {});
+  const bareKeys = bare.content[0].text.match(/^- collection=([^ ]+) \|/gm) ?? [];
+  assert.equal(bareKeys.length, 5, 'bare call samples five, not all eight');
+  assert.match(bare.content[0].text, /set page to browse the full library/);
+  const paged = await tool.execute('c', { page: 1 });
+  assert.equal((paged.content[0].text.match(/^- collection=/gm) ?? []).length, 8,
+    'an explicit page is the opt-in to browse the whole library');
 });
 
 test('sticker_list page selects a page and clamps out-of-range numbers', async () => {
@@ -346,7 +357,7 @@ test('sticker_list page selects a page and clamps out-of-range numbers', async (
     return { text: res.content[0].text, ok: res.details.ok };
   };
 
-  const p1 = await descs({});
+  const p1 = await descs({ page: 1 });
   assert.match(p1.text, /2 shown of 8 \(page 1 of 4/);
   assert.match(p1.text, /desc=sticker-1 \|/);
   assert.match(p1.text, /desc=sticker-2 \|/);
@@ -402,7 +413,7 @@ test('sticker_list tool description lists per-collection pages and paging works 
   assert.match(detail, /Adding keywords changes these counts/);
 
   // with no collection, 4 stickers span 2 pages; inside "big", 3 stickers also span 2 pages.
-  const all = await tool.execute('p', {});
+  const all = await tool.execute('p', { page: 1 });
   assert.match(all.content[0].text, /page 1 of 2/);
   const col = await tool.execute('p', { collection: 'big', page: 2 });
   assert.match(col.content[0].text, /1 shown of 3 \(page 2 of 2/);
@@ -435,7 +446,7 @@ test('sticker_list rejects agents without a workspace and sanitizes filter input
 });
 
 test('sticker_list pages at maxItems and guides when the workspace is empty', async () => {
-  const res = await createStickerTool(resolveConfig({ maxItems: 1 }), CTX).execute('c1', {});
+  const res = await createStickerTool(resolveConfig({ maxItems: 1 }), CTX).execute('c1', { page: 1 });
   assert.equal((res.content[0].text.match(/^- collection=/gm) ?? []).length, 1);
   assert.match(res.content[0].text, /1 shown of 4 \(page 1 of 4/);
   assert.match(res.content[0].text, /This is page 1 of 4 \(4 stickers, 1 per page\)/);
@@ -629,6 +640,50 @@ test('keywords match description and file name but not collection name', async (
   assert.equal(res.details.ok, true);
   assert.match(res.content[0].text, /No stickers matched the given filters/,
     'a collection name is not a keyword match');
+});
+
+test('short ASCII keywords are whole words; non-ASCII keywords stay substring matches', async () => {
+  const ws = workspace('word-boundary');
+  const eat = '\u{5403}';
+  const rice = '\u{996D}';
+  const drink = '\u{559D}';
+  const water = '\u{6C34}';
+  // Six stickers; only a few mention "cat" or a Chinese word.
+  const manifest = {
+    '1.gif': 'cat nap', '2.gif': 'cat play', '3.gif': 'dog nap',
+    '4.gif': `${eat}${rice} time`, '5.gif': `${drink}${water} time`, '6.gif': 'happy cat',
+  };
+  write(path.join(ws.root, 'set', 'stickers.json'), JSON.stringify(manifest));
+  for (const key of Object.keys(manifest)) write(path.join(ws.root, 'set', key));
+  const tool = createStickerTool(baseConfig(), ws.ctx);
+  const count = async (keywords, keywordMode) => {
+    const res = await tool.execute('w', keywordMode ? { keywords, keywordMode } : { keywords });
+    assert.equal(res.details.ok, true);
+    const text = res.content[0].text;
+    if (/No stickers matched the given filters/.test(text)) return 0;
+    return (text.match(/^- collection=/gm) ?? []).length;
+  };
+
+  // A single short ASCII letter must not match inside descriptions or the ".gif" suffix.
+  for (const short of ['a', 'b', 'e', 'f', 'g']) {
+    assert.equal(await count([short]), 0, `"${short}" is not a whole word anywhere`);
+  }
+  // Adding short letters to a real keyword must not widen the OR result to the whole library.
+  assert.equal(await count(['cat']), 3, 'cat matches the three cat stickers');
+  assert.equal(await count(['cat', 'a', 'b', 'e', 'f', 'g']), 3,
+    'short letters do not enlarge an any-mode match');
+  assert.equal(await count(['cat', 'a', 'b', 'e', 'f', 'g'], 'all'), 0,
+    'short letters still fail a conjunction');
+
+  // Non-ASCII keywords keep substring semantics, including a partial word.
+  assert.equal(await count([eat]), 1, 'Chinese substring matches its sticker');
+  assert.equal(await count([rice]), 1, 'a single Chinese character still matches as substring');
+  assert.equal(await count([eat, 'a']), 1, 'ASCII short letter does not widen a Chinese match');
+  // Whole-word ASCII still matches a longer standalone word and its file-name token.
+  assert.equal(await count(['happy']), 1, 'a full ASCII word matches');
+  assert.equal(await count(['1']), 1, 'a numeric token matches the file name, not every file');
+  // The ".gif" suffix is stripped before matching, so it can never match the whole library.
+  assert.equal(await count(['gif']), 0, 'the file extension is not searchable');
 });
 
 /** Build a host-shaped config that pins each agent to its own workspace dir. */
