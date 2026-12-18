@@ -213,7 +213,7 @@ test('sticker_list filters by collection and keywords across all workspace colle
   assert.equal(await count({ keywords: ['dazed'] }), 1);
   assert.equal(await count({ keywords: ['no-such-word', 'dazed'] }), 1, 'any matching synonym is enough');
   assert.equal(await count({ keywords: ['dazed', 'strips'] }), 2, 'multiple keywords match the union');
-  assert.equal(await count({ keywords: ['not-present'] }), 4, 'no match falls back to all available stickers');
+  assert.equal(await count({ keywords: ['not-present'] }), 4, 'no match falls back to a sample capped at five (library has four)');
   assert.equal(await count({ keywords: [] }), 4, 'empty keyword list means no keyword filter');
   assert.equal(await count({ keywords: ['dazed', 'dazed'] }), 1, 'duplicate keywords are deduplicated');
   const many = ['dazed', ...Array.from({ length: 30 }, (_, i) => `word-${i}`)];
@@ -231,6 +231,145 @@ test('sticker_list filters by collection and keywords across all workspace colle
   assert.equal((otherRes.content[0].text.match(/^- collection=/gm) ?? []).length, 1);
   assert.match(otherRes.content[0].text, /other agent hi/);
   assert.equal(/dazed cat/.test(otherRes.content[0].text), false, 'no sticker from another workspace');
+});
+
+test('sticker_list keywordMode any vs all controls conjunction', async () => {
+  const ws = workspace('keyword-mode');
+  write(path.join(ws.root, 'set', 'stickers.json'), JSON.stringify({
+    '1.gif': 'happy cat',
+    '2.gif': 'sad cat',
+    '3.gif': 'happy dog',
+  }));
+  for (const n of ['1.gif', '2.gif', '3.gif']) write(path.join(ws.root, 'set', n));
+  const tool = createStickerTool(baseConfig(), ws.ctx);
+  const count = async (params) => {
+    const res = await tool.execute('k', params);
+    assert.equal(res.details.ok, true);
+    return (res.content[0].text.match(/^- collection=/gm) ?? []).length;
+  };
+
+  assert.equal(await count({ keywords: ['happy', 'cat'] }), 3, 'any keeps a match on either keyword');
+  assert.equal(await count({ keywords: ['happy', 'cat'], keywordMode: 'any' }), 3, 'explicit any matches the default');
+  assert.equal(await count({ keywords: ['happy', 'cat'], keywordMode: 'all' }), 1, 'all requires both keywords');
+  assert.equal(await count({ keywords: ['cat'], keywordMode: 'all' }), 2, 'all with one keyword equals that keyword');
+  assert.equal(await count({ keywords: ['happy', 'cat'], keywordMode: 'bogus' }), 3,
+    'invalid mode falls back to any, not all');
+});
+
+test('sticker_list narrowing and widening hints follow the current keywordMode', async () => {
+  const ws = workspace('hints');
+  const manifest = {};
+  for (let i = 1; i <= 6; i += 1) manifest[`${i}.gif`] = `tag cat-${i}`;
+  write(path.join(ws.root, 'set', 'stickers.json'), JSON.stringify(manifest));
+  for (let i = 1; i <= 6; i += 1) write(path.join(ws.root, 'set', `${i}.gif`));
+
+  // Too many results under any: fewer keywords narrow; all mode narrows further.
+  const paged = createStickerTool(resolveConfig({ maxItems: 1 }), ws.ctx);
+  const anyPaged = await paged.execute('h', { keywords: ['cat'] });
+  assert.match(anyPaged.content[0].text, /Under keywordMode=any, fewer keywords narrow the result/);
+  assert.match(anyPaged.content[0].text, /switch to keywordMode=all/);
+
+  // Too many results under all: more keywords narrow.
+  const allPaged = await paged.execute('h', { keywords: ['cat'], keywordMode: 'all' });
+  assert.match(allPaged.content[0].text, /Under keywordMode=all, more keywords narrow the result/);
+  assert.equal(/fewer keywords narrow/.test(allPaged.content[0].text), false);
+
+  // No match under any: add keywords or synonyms.
+  const full = createStickerTool(baseConfig(), ws.ctx);
+  const anyMiss = await full.execute('h', { keywords: ['nothing-matches'] });
+  assert.match(anyMiss.content[0].text, /under keywordMode=any, add more keywords or synonyms/);
+
+  // No match under all: drop keywords or switch to any.
+  const allMiss = await full.execute('h', { keywords: ['nothing-matches'], keywordMode: 'all' });
+  assert.match(allMiss.content[0].text, /under keywordMode=all, use fewer keywords or switch to keywordMode=any/);
+});
+
+test('sticker_list no-match sample is deterministic, capped at five and covers each collection', async () => {
+  const ws = workspace('sample');
+  for (const name of ['aa', 'bb']) {
+    const manifest = {};
+    for (let i = 1; i <= 4; i += 1) manifest[`${i}.gif`] = `${name}-${i}`;
+    write(path.join(ws.root, name, 'stickers.json'), JSON.stringify(manifest));
+    for (let i = 1; i <= 4; i += 1) write(path.join(ws.root, name, `${i}.gif`));
+  }
+  const tool = createStickerTool(baseConfig(), ws.ctx);
+  const sample = async () => {
+    const res = await tool.execute('c', { keywords: ['no-such-sticker'] });
+    const text = res.content[0].text;
+    return { text, keys: text.match(/^- collection=([^ ]+) \| desc=([^|]+?) \|/gm) ?? [] };
+  };
+  const first = await sample();
+  const second = await sample();
+  assert.equal(first.keys.length, 5, 'sample capped at five even with eight available');
+  assert.deepEqual(first.keys, second.keys, 'sample is deterministic across calls');
+  assert.match(first.text, /collection=aa \| desc=aa-1 \|/, 'first sticker of aa');
+  assert.match(first.text, /collection=bb \| desc=bb-1 \|/, 'first sticker of bb');
+  assert.match(first.text, /Showing up to 5 examples/);
+});
+
+test('sticker_list page selects a page and clamps out-of-range numbers', async () => {
+  const ws = workspace('pages');
+  const manifest = {};
+  for (let i = 1; i <= 8; i += 1) manifest[`${i}.gif`] = `sticker-${i}`;
+  write(path.join(ws.root, 'set', 'stickers.json'), JSON.stringify(manifest));
+  for (let i = 1; i <= 8; i += 1) write(path.join(ws.root, 'set', `${i}.gif`));
+  const tool = createStickerTool(resolveConfig({ maxItems: 2 }), ws.ctx);
+  const descs = async (params) => {
+    const res = await tool.execute('p', params);
+    return { text: res.content[0].text, ok: res.details.ok };
+  };
+
+  const p1 = await descs({});
+  assert.match(p1.text, /2 shown of 8 \(page 1 of 4/);
+  assert.match(p1.text, /desc=sticker-1 \|/);
+  assert.match(p1.text, /desc=sticker-2 \|/);
+  assert.equal(/desc=sticker-3 \|/.test(p1.text), false);
+
+  const p2 = await descs({ page: 2 });
+  assert.match(p2.text, /page 2 of 4/);
+  assert.match(p2.text, /desc=sticker-3 \|/);
+  assert.equal(/desc=sticker-1 \|/.test(p2.text), false);
+
+  const p4 = await descs({ page: 99 });
+  assert.match(p4.text, /page 4 of 4/, 'out-of-range page clamps to last page');
+
+  const p0 = await descs({ page: 0 });
+  assert.match(p0.text, /page 1 of 4/, 'zero clamps to first page');
+
+  const bad = await descs({ page: 'abc' });
+  assert.match(bad.text, /page 1 of 4/, 'invalid page falls back to first page');
+});
+
+test('sticker_list page schema lists per-collection pages and paging works within a collection', async () => {
+  const ws = workspace('collection-pages');
+  write(path.join(ws.root, 'small', 'stickers.json'), JSON.stringify({ '1.gif': 'one' }));
+  write(path.join(ws.root, 'small', '1.gif'));
+  const big = {};
+  for (let i = 1; i <= 3; i += 1) big[`${i}.gif`] = `big-${i}`;
+  write(path.join(ws.root, 'big', 'stickers.json'), JSON.stringify(big));
+  for (let i = 1; i <= 3; i += 1) write(path.join(ws.root, 'big', `${i}.gif`));
+
+  const tool = createStickerTool(resolveConfig({ maxItems: 2 }), ws.ctx);
+  const pageDesc = tool.parameters.properties.page.description;
+  assert.match(pageDesc, /set it on your first call/);
+  assert.match(pageDesc, /change it on later calls/);
+  assert.match(pageDesc, /Stop paging as soon as a listed sticker fits/);
+  // Page hints: each page holds 2 stickers; whole library = 2 pages (4 stickers), big = 2, small = 1.
+  assert.match(pageDesc, /Each page holds 2 stickers/);
+  assert.match(pageDesc, /whole library is 2 pages/);
+  assert.match(pageDesc, /big 2 pages, small 1 page/);
+  assert.match(pageDesc, /Adding keywords changes these counts/);
+
+  // with no collection, 4 stickers span 2 pages; inside "big", 3 stickers also span 2 pages.
+  const all = await tool.execute('p', {});
+  assert.match(all.content[0].text, /page 1 of 2/);
+  const col = await tool.execute('p', { collection: 'big', page: 2 });
+  assert.match(col.content[0].text, /1 shown of 3 \(page 2 of 2/);
+  assert.match(col.content[0].text, /This is page 2 of 2 \(3 stickers, 2 per page\)/);
+  assert.equal(/- collection=small/.test(col.content[0].text), false,
+    'page applies within the selected collection');
+  assert.equal(/for later pages/.test(col.content[0].text), false,
+    'the last page does not advertise further pages');
 });
 
 test('sticker_list rejects agents without a workspace and sanitizes filter input', async () => {
@@ -254,16 +393,18 @@ test('sticker_list rejects agents without a workspace and sanitizes filter input
     'fallback emits only the real stickers');
 });
 
-test('sticker_list truncates at maxItems and guides when the workspace is empty', async () => {
+test('sticker_list pages at maxItems and guides when the workspace is empty', async () => {
   const res = await createStickerTool(resolveConfig({ maxItems: 1 }), CTX).execute('c1', {});
   assert.equal((res.content[0].text.match(/^- collection=/gm) ?? []).length, 1);
-  assert.match(res.content[0].text, /truncated to 1 stickers/);
+  assert.match(res.content[0].text, /1 shown of 4 \(page 1 of 4/);
+  assert.match(res.content[0].text, /This is page 1 of 4 \(4 stickers, 1 per page\)/);
+  assert.match(res.content[0].text, /Use page=2\.\.4 for later pages/);
 
   const fallbackCapped = await createStickerTool(resolveConfig({ maxItems: 2 }), CTX)
     .execute('c-fb', { keywords: ['definitely-no-match'] });
   assert.equal((fallbackCapped.content[0].text.match(/^- collection=/gm) ?? []).length, 2,
-    'fallback respects maxItems instead of returning the whole library');
-  assert.match(fallbackCapped.content[0].text, /truncated to 2 stickers/);
+    'fallback is paged by maxItems instead of returning the whole sample');
+  assert.match(fallbackCapped.content[0].text, /2 shown of 4 \(page 1 of 2/);
 
   const empty = workspace('empty');
   captured.debug.length = 0;
@@ -343,7 +484,7 @@ test('normal calls log each step at debug and each stage at info', async () => {
   const createdDebug = captured.debug.length;
   await tool.execute('trace', { collection: 'cat-meme' });
   const steps = ['sticker_list start', 'authorization checked', 'filters applied',
-    'scan complete', 'filtered', 'truncated', 'sticker_list succeeded'];
+    'scan complete', 'filtered', 'paged', 'sticker_list succeeded'];
   for (const step of steps) {
     const level = step === 'sticker_list succeeded' ? captured.info : captured.debug;
     assert.ok(level.some((m) => m.includes(step)), `${step} logged`);
@@ -359,7 +500,7 @@ test('normal calls log each step at debug and each stage at info', async () => {
     assert.ok(level.every((m) => m.startsWith('sticker-manager:')), 'prefix present');
     assert.ok(level.every((m) => !m.includes('\n')), 'single-line');
   }
-  for (const step of ['filters applied', 'filtered', 'truncated', 'no filter match']) {
+  for (const step of ['filters applied', 'filtered', 'paged', 'no filter match']) {
     assert.ok(captured.debug.filter((m) => m.includes(step)).every((m) => !m.includes('agent=')),
       `${step} stays concise without repeating the actor`);
   }
