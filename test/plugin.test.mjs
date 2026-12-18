@@ -277,33 +277,27 @@ test('sticker_list schema validates values while keeping host error dumps short'
     'schema stays short so a validation error does not dump a long description');
   assert.match(tool.description, /Each page holds/,
     'detailed paging guidance lives in the tool description, outside the dumped schema');
+  assert.match(tool.description, /avoid sending the same sticker repeatedly unless you or the user clearly loves it/,
+    'the model is told not to repeat a sticker in normal chat without a clear reason');
 });
 
-test('sticker_list narrowing and widening hints follow the current keywordMode', async () => {
+test('sticker_list filter guidance lives in the description; no-match hints follow keywordMode', async () => {
   const ws = workspace('hints');
   const manifest = {};
   for (let i = 1; i <= 6; i += 1) manifest[`${i}.gif`] = `tag cat-${i}`;
   write(path.join(ws.root, 'set', 'stickers.json'), JSON.stringify(manifest));
   for (let i = 1; i <= 6; i += 1) write(path.join(ws.root, 'set', `${i}.gif`));
+  const tool = createStickerTool(baseConfig(), ws.ctx);
 
-  // Too many results under any: fewer keywords narrow; all mode narrows further.
-  const paged = createStickerTool(resolveConfig({ maxItems: 1 }), ws.ctx);
-  const anyPaged = await paged.execute('h', { keywords: ['cat'] });
-  assert.match(anyPaged.content[0].text, /Under keywordMode=any, fewer keywords narrow the result/);
-  assert.match(anyPaged.content[0].text, /switch to keywordMode=all/);
-
-  // Too many results under all: more keywords narrow.
-  const allPaged = await paged.execute('h', { keywords: ['cat'], keywordMode: 'all' });
-  assert.match(allPaged.content[0].text, /Under keywordMode=all, more keywords narrow the result/);
-  assert.equal(/fewer keywords narrow/.test(allPaged.content[0].text), false);
+  // Narrowing/widening guidance is static in the tool description, not repeated in every result.
+  assert.match(tool.description, /If you get too many results, narrow with collection or keywordMode='all'/);
 
   // No match under any: add keywords or synonyms.
-  const full = createStickerTool(baseConfig(), ws.ctx);
-  const anyMiss = await full.execute('h', { keywords: ['nothing-matches'] });
+  const anyMiss = await tool.execute('h', { keywords: ['nothing-matches'] });
   assert.match(anyMiss.content[0].text, /under keywordMode=any, add more keywords or synonyms/);
 
   // No match under all: drop keywords or switch to any.
-  const allMiss = await full.execute('h', { keywords: ['nothing-matches'], keywordMode: 'all' });
+  const allMiss = await tool.execute('h', { keywords: ['nothing-matches'], keywordMode: 'all' });
   assert.match(allMiss.content[0].text, /under keywordMode=all, use fewer keywords or switch to keywordMode=any/);
 });
 
@@ -388,7 +382,7 @@ test('sticker_list page selects a page and clamps out-of-range numbers', async (
   const oneTool = createStickerTool(baseConfig(), one.ctx);
   const over = await oneTool.execute('p', { page: 2 });
   assert.match(over.content[0].text, /Page note: Requested page 2 is out of range \(1\.\.1\); showing page 1\./);
-  assert.equal(/This is page/.test(over.content[0].text), false, 'single page emits no paged line');
+  assert.match(over.content[0].text, /1 shown of 1 \(page 1 of 1/, 'a single-page library still reports page 1 of 1');
 });
 
 test('sticker_list tool description lists per-collection pages and paging works within a collection', async () => {
@@ -417,7 +411,6 @@ test('sticker_list tool description lists per-collection pages and paging works 
   assert.match(all.content[0].text, /page 1 of 2/);
   const col = await tool.execute('p', { collection: 'big', page: 2 });
   assert.match(col.content[0].text, /1 shown of 3 \(page 2 of 2/);
-  assert.match(col.content[0].text, /This is page 2 of 2 \(3 stickers, 2 per page\)/);
   assert.equal(/- collection=small/.test(col.content[0].text), false,
     'page applies within the selected collection');
   assert.equal(/for later pages/.test(col.content[0].text), false,
@@ -449,8 +442,8 @@ test('sticker_list pages at maxItems and guides when the workspace is empty', as
   const res = await createStickerTool(resolveConfig({ maxItems: 1 }), CTX).execute('c1', { page: 1 });
   assert.equal((res.content[0].text.match(/^- collection=/gm) ?? []).length, 1);
   assert.match(res.content[0].text, /1 shown of 4 \(page 1 of 4/);
-  assert.match(res.content[0].text, /This is page 1 of 4 \(4 stickers, 1 per page\)/);
-  assert.match(res.content[0].text, /Use page=2\.\.4 for later pages/);
+  assert.equal(/This is page|Use page=/.test(res.content[0].text), false,
+    'page counts come from the header only; no repeated footer guidance');
 
   const fallbackCapped = await createStickerTool(resolveConfig({ maxItems: 2 }), CTX)
     .execute('c-fb', { keywords: ['definitely-no-match'] });
@@ -640,6 +633,17 @@ test('keywords match description and file name but not collection name', async (
   assert.equal(res.details.ok, true);
   assert.match(res.content[0].text, /No stickers matched the given filters/,
     'a collection name is not a keyword match');
+});
+
+test('no-match sample ignores page without emitting an out-of-range note', async () => {
+  const tool = createStickerTool(baseConfig(), CTX);
+  const res = await tool.execute('nm', { keywords: ['zzzz'], page: 2 });
+  const text = res.content[0].text;
+  assert.equal(res.details.ok, true);
+  assert.match(text, /No stickers matched the given filters/,
+    'the no-match hint is still shown');
+  assert.doesNotMatch(text, /Page note|out of range|showing page/,
+    'page is meaningless for an example sample, so no clamp note is emitted');
 });
 
 test('short ASCII keywords are whole words; non-ASCII keywords stay substring matches', async () => {

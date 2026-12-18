@@ -1,9 +1,4 @@
-/**
- * openclaw-sticker-manager — runtime config resolution.
- *
- * Config is injected by the host as api.pluginConfig. Sticker folders are discovered from each
- * agent's own workspace at tool creation; the plugin config only holds output limits.
- */
+/** Runtime config from the host's pluginConfig; only the output limit lives here. */
 import { logInfo, logWarn } from './logger.js';
 
 const DEFAULT_MAX_ITEMS = 100;

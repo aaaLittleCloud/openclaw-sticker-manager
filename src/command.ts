@@ -1,11 +1,6 @@
 /**
- * openclaw-sticker-manager — read-only /sticker status command.
- *
- * Reports the active agent's sticker library: usable collection count and usable sticker count,
- * plus a short note when anything was skipped. `verbose` adds a per-collection breakdown and the
- * skipped entries. This command bypasses the LLM, so identity comes from the host-resolved command
- * context, never from command arguments. It is strictly read-only: no manifest bootstrap and no
- * file writes; the tool performs those when an agent's tool is created.
+ * Read-only /sticker status command. Bypasses the LLM: identity comes from the host command context,
+ * never from arguments. Writes nothing; the tool handles manifest bootstrap at creation time.
  */
 import path from 'node:path';
 import type { OpenClawConfig } from 'openclaw/plugin-sdk/core';
@@ -13,7 +8,7 @@ import { resolveAgentWorkspaceDir } from 'openclaw/plugin-sdk/agent-runtime';
 import { collectStickers, type StickerIssue } from './stickers.js';
 import { STICKERS_FOLDER } from './permissions.js';
 import { logDebug, logInfo, logWarn, logError } from './logger.js';
-import { truncate } from './validate.js';
+import { truncate, oneLine } from './validate.js';
 
 /** Fields the handler needs; a host PluginCommandContext satisfies this shape. */
 interface StickerCommandContextLike {
@@ -39,7 +34,7 @@ function wantsVerbose(args: string | undefined): boolean {
 
 /** Bounded, single-line collection label for safe display. */
 function cleanLabel(value: string): string {
-  return truncate(value.replace(/[\u0000-\u001f\u007f|]/g, ' ').replace(/\s+/g, ' ').trim(), 120);
+  return oneLine(value, 120);
 }
 
 /** Bounded count phrase with the correct singular or plural form. */
@@ -61,10 +56,7 @@ export function resolveStickerRoot(agentId: string, config: OpenClawConfig | und
   }
 }
 
-/**
- * Command definition. Handler returns a text reply and never throws: every failure is logged and
- * returned as a bounded status message.
- */
+/** Handler never throws: failures are logged and returned as a bounded status message. */
 export function createStickerCommand() {
   return {
     name: 'sticker',

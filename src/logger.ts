@@ -1,9 +1,4 @@
-/**
- * openclaw-sticker-manager — host logging bridge.
- *
- * Registration installs the host logger once. All modules report failures through these helpers.
- * Without a host logger (unit tests, direct calls) messages fall back to the console.
- */
+/** Host logging bridge. Falls back to the console when no host logger is installed (tests/direct calls). */
 import { truncate } from './validate.js';
 
 interface Logger {

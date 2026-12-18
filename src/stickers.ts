@@ -1,18 +1,13 @@
 /**
- * openclaw-sticker-manager — sticker collection reader with bounded manifest bootstrap.
- *
- * The user owns all sticker files under <agent workspace>/stickers. The plugin resolves absolute
- * paths and never creates, copies, moves or deletes a sticker file. At tool creation it may create
- * a missing stickers.json for a collection that already contains images; it never overwrites an
- * existing manifest.
- *
- * Layout: <workspace>/stickers/<collection>/stickers.json maps file names to descriptions, e.g.
- * { "1.gif": "happy cat", "2.gif": { "description": "..." } }.
+ * Reads sticker collections from <agent workspace>/stickers. Never creates, copies, moves or
+ * deletes a sticker file; at tool creation it may write a missing stickers.json for a folder that
+ * already holds images, and never overwrites an existing manifest.
+ * stickers.json maps file names to descriptions: { "1.gif": "happy cat" }.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { logDebug, logInfo, logWarn } from './logger.js';
-import { isValidCollectionName, truncate } from './validate.js';
+import { isValidCollectionName, oneLine } from './validate.js';
 
 /** One sticker file resolved to an absolute path plus user-facing metadata. */
 export interface StickerEntry {
@@ -90,11 +85,7 @@ function listImageFiles(collectionDir: string): string[] {
   return out.sort((a, b) => a.localeCompare(b));
 }
 
-/**
- * Create a missing stickers.json for a collection that already holds image files. Returns true only
- * when this call wrote the file. Never opens an existing manifest for writing, so user descriptions
- * are never overwritten.
- */
+/** Write a missing stickers.json for a folder with images; never opens an existing manifest for writing. */
 function bootstrapManifest(root: string, collection: string): boolean {
   const collectionDir = path.join(root, collection);
   if (!isPlainInside(root, collectionDir, false)) {
@@ -121,10 +112,7 @@ function bootstrapManifest(root: string, collection: string): boolean {
   }
 }
 
-/**
- * List the collection folders directly under a stickers root. Skips hidden entries, unsafe names,
- * symlinks and non-directories. A caller passing `issues` also gets the reason for each skip.
- */
+/** List safe collection folders under the root; a caller passing `issues` gets each skip reason. */
 function listCollections(root: string, issues?: StickerIssue[]): string[] {
   let names: string[];
   try {
@@ -170,10 +158,7 @@ function listCollections(root: string, issues?: StickerIssue[]): string[] {
   return collections.sort((a, b) => a.localeCompare(b));
 }
 
-/**
- * Create a missing stickers.json for every collection folder that contains image files. All
- * failures are logged and swallowed so the scan continues.
- */
+/** Bootstrap a missing stickers.json for each folder with images; failures are logged and swallowed. */
 export function bootstrapManifests(root: string): void {
   let created = 0;
   for (const collection of listCollections(root)) {
@@ -185,15 +170,10 @@ export function bootstrapManifests(root: string): void {
 type ManifestValue = string | { description?: unknown };
 type Manifest = Record<string, ManifestValue>;
 
-/** Reduce a metadata value to one bounded single-line field. */
-function cleanField(raw: string, maxLength: number): string {
-  return truncate(raw.replace(/[\u0000-\u001f\u007f|]/g, ' ').replace(/\s+/g, ' ').trim(), maxLength);
-}
-
 /** Record a scan problem when a collector is present; logs stay the source of full diagnostics. */
 function noteIssue(issues: StickerIssue[] | undefined, scope: string, detail: string): void {
   if (!issues) return;
-  issues.push({ scope: cleanField(scope, 80), detail: cleanField(detail, 120) });
+  issues.push({ scope: oneLine(scope, 80), detail: oneLine(detail, 120) });
 }
 
 /** Accept only relative POSIX paths made of real segments. */
@@ -259,16 +239,16 @@ function readManifest(collectionDir: string, collection: string, issues?: Sticke
 
 /** Resolve the description from one manifest value. */
 function readDescription(value: ManifestValue): string | undefined {
-  if (typeof value === 'string') return cleanField(value, MAX_DESCRIPTION_LENGTH);
+  if (typeof value === 'string') return oneLine(value, MAX_DESCRIPTION_LENGTH);
   if (!value || typeof value !== 'object') return undefined;
   return typeof value.description === 'string'
-    ? cleanField(value.description, MAX_DESCRIPTION_LENGTH)
+    ? oneLine(value.description, MAX_DESCRIPTION_LENGTH)
     : undefined;
 }
 
 /** Fallback description from the file name: extension removed, `-` / `_` turned into spaces. */
 function fallbackDescription(key: string): string {
-  return cleanField(path.basename(key).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '), MAX_DESCRIPTION_LENGTH);
+  return oneLine(path.basename(key).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '), MAX_DESCRIPTION_LENGTH);
 }
 
 /** Read one collection folder into entries. Only real files inside the root are returned. */

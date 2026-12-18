@@ -1,9 +1,4 @@
-/**
- * openclaw-sticker-manager — agent identity and workspace resolution (fail-closed).
- *
- * Tool identity and workspace always come from the host's trusted toolContext, never from model
- * parameters. Each agent can only see the stickers folder inside its own workspace.
- */
+/** Fail-closed identity/workspace gate. Identity comes from the host toolContext, never from model params. */
 import path from 'node:path';
 
 /** Minimal context: identity and workspace for the gate, model metadata for diagnostics. */
