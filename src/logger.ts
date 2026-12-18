@@ -20,14 +20,16 @@ export function setLogger(logger: Logger | undefined): void {
   hostLogger = logger;
 }
 
-/** Flatten one value to a single bounded line so untrusted text cannot forge log entries. */
+/** Bound each value and the whole line so untrusted text cannot forge or flood log entries. */
 function text(part: unknown): string {
   const raw = part instanceof Error ? `${part.name}: ${part.message}` : String(part);
-  return truncate(raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim(), 300);
+  return truncate(raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim(), 160);
 }
 
+const MAX_LOG_LINE = 400;
+
 function emit(level: 'debug' | 'info' | 'warn' | 'error', parts: unknown[]): void {
-  const message = `sticker-manager: ${parts.map(text).join(' ')}`;
+  const message = `sticker-manager: ${truncate(parts.map(text).join(' '), MAX_LOG_LINE)}`;
   const fn = hostLogger?.[level];
   if (fn) {
     fn(message);

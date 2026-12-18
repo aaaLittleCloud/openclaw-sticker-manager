@@ -262,20 +262,19 @@ test('sticker_list keywordMode any vs all controls conjunction', async () => {
     'invalid mode falls back to any, not all');
 });
 
-test('sticker_list schema leaves value validation to the handler so bad model input is not rejected', async () => {
-  const ws = workspace('lenient-schema');
+test('sticker_list schema validates values while keeping host error dumps short', async () => {
+  const ws = workspace('compact-schema');
   write(path.join(ws.root, 'set', 'stickers.json'), JSON.stringify({ '1.gif': 'happy cat' }));
   write(path.join(ws.root, 'set', '1.gif'));
   const tool = createStickerTool(baseConfig(), ws.ctx);
-  const props = tool.parameters.properties;
 
-  assert.equal('enum' in props.keywordMode, false, 'no enum: the host must not reject an unexpected mode');
-  assert.equal('minimum' in props.page, false, 'no minimum: the host must not reject an out-of-range page');
-  assert.match(props.keywordMode.description, /treated as "any"/);
-
-  const res = await tool.execute('k', { keywords: ['happy', 'cat'], keywordMode: 'ALL', page: 0 });
-  assert.equal(res.details.ok, true, 'invalid values are normalized instead of rejected');
-  assert.match(res.content[0].text, /Page note:/);
+  assert.deepEqual(tool.parameters.properties.keywordMode.enum, ['any', 'all'],
+    'the host rejects an unexpected mode before calling the tool');
+  assert.equal(tool.parameters.properties.page.minimum, 1);
+  assert.ok(JSON.stringify(tool.parameters).length < 900,
+    'schema stays short so a validation error does not dump a long description');
+  assert.match(tool.description, /Each page holds/,
+    'detailed paging guidance lives in the tool description, outside the dumped schema');
 });
 
 test('sticker_list narrowing and widening hints follow the current keywordMode', async () => {
@@ -381,7 +380,7 @@ test('sticker_list page selects a page and clamps out-of-range numbers', async (
   assert.equal(/This is page/.test(over.content[0].text), false, 'single page emits no paged line');
 });
 
-test('sticker_list page schema lists per-collection pages and paging works within a collection', async () => {
+test('sticker_list tool description lists per-collection pages and paging works within a collection', async () => {
   const ws = workspace('collection-pages');
   write(path.join(ws.root, 'small', 'stickers.json'), JSON.stringify({ '1.gif': 'one' }));
   write(path.join(ws.root, 'small', '1.gif'));
@@ -392,14 +391,15 @@ test('sticker_list page schema lists per-collection pages and paging works withi
 
   const tool = createStickerTool(resolveConfig({ maxItems: 2 }), ws.ctx);
   const pageDesc = tool.parameters.properties.page.description;
-  assert.match(pageDesc, /set it on your first call/);
-  assert.match(pageDesc, /change it on later calls/);
-  assert.match(pageDesc, /Stop paging as soon as a listed sticker fits/);
-  // Page hints: each page holds 2 stickers; whole library = 2 pages (4 stickers), big = 2, small = 1.
-  assert.match(pageDesc, /Each page holds 2 stickers/);
-  assert.match(pageDesc, /whole library is 2 pages/);
-  assert.match(pageDesc, /big 2 pages, small 1 page/);
-  assert.match(pageDesc, /Adding keywords changes these counts/);
+  const detail = tool.description;
+  assert.match(pageDesc, /Set it on the first call/);
+  assert.match(pageDesc, /change it later to browse/);
+  assert.match(pageDesc, /Stop paging once a sticker fits/);
+  // Page hints live in the tool description, so a schema validation error stays short.
+  assert.match(detail, /Each page holds 2 stickers/);
+  assert.match(detail, /whole library is 2 pages/);
+  assert.match(detail, /big 2 pages, small 1 page/);
+  assert.match(detail, /Adding keywords changes these counts/);
 
   // with no collection, 4 stickers span 2 pages; inside "big", 3 stickers also span 2 pages.
   const all = await tool.execute('p', {});
@@ -453,7 +453,6 @@ test('sticker_list pages at maxItems and guides when the workspace is empty', as
   assert.equal(captured.debug.filter((m) => m.includes('stickers: scan start')).length, 1,
     'tool creation scans once');
   assert.match(emptyTool.description, /You have no available collections\./);
-  assert.match(emptyTool.parameters.properties.collection.description, /You have no available collections\./);
   assert.doesNotMatch(emptyTool.description, /expected directory layout/);
   const emptyRes = await emptyTool.execute('c2', {});
   assert.equal(emptyRes.details.ok, true);
@@ -512,6 +511,30 @@ test('errors are logged with the affected context', async () => {
 
   assert.ok(captured.warn.every((m) => m.startsWith('sticker-manager:')), 'log prefix present');
   assert.ok(captured.warn.every((m) => !m.includes('\n')), 'log lines are single-line');
+});
+
+test('per-entry scan problems log at debug and log lines stay bounded', () => {
+  captured.debug.length = 0;
+  captured.warn.length = 0;
+  const ws = workspace('log-noise');
+  // One valid entry, one unsafe key and one missing file: the latter two are per-entry noise.
+  write(path.join(ws.root, 'set', 'stickers.json'), JSON.stringify({
+    'ok.gif': 'fine',
+    '../escape.gif': 'unsafe',
+    'gone.gif': 'missing',
+  }));
+  write(path.join(ws.root, 'set', 'ok.gif'));
+
+  collectStickers(ws.root);
+  const debug = captured.debug.join('\n');
+  assert.match(debug, /skipped unsafe file key/);
+  assert.match(debug, /skipped missing, linked, or non-file sticker/);
+  assert.equal(captured.warn.some((m) => /unsafe file key|missing, linked/.test(m)), false,
+    'per-entry skips are debug, not warn');
+
+  for (const level of [captured.debug, captured.info, captured.warn, captured.error]) {
+    assert.ok(level.every((m) => m.length <= 416), 'log line respects the 400-char body cap plus prefix');
+  }
 });
 
 test('normal calls log each step at debug and each stage at info', async () => {
@@ -595,7 +618,8 @@ test('tool advertises only collections that yield a sticker from a single creati
   write(path.join(ws.root, 'full', 'a.gif'));
   const tool = createStickerTool(baseConfig(), ws.ctx);
   assert.match(tool.description, /Your available collections: full\./);
-  assert.match(tool.parameters.properties.collection.description, /Your available collections: full\./);
+  assert.doesNotMatch(JSON.stringify(tool.parameters), /full/,
+    'collection names stay in the tool description, not the dumped schema');
   assert.equal(captured.debug.filter((m) => m.includes('stickers: scan start')).length, 1);
 });
 

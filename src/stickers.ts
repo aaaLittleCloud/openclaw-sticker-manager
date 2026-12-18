@@ -98,7 +98,7 @@ function listImageFiles(collectionDir: string): string[] {
 function bootstrapManifest(root: string, collection: string): boolean {
   const collectionDir = path.join(root, collection);
   if (!isPlainInside(root, collectionDir, false)) {
-    logWarn('stickers: collection folder is missing, a symlink, or not a directory', collectionDir);
+    logDebug('stickers: collection folder is missing, a symlink, or not a directory', collectionDir);
     return false;
   }
   const manifest = path.join(collectionDir, COLLECTION_MANIFEST);
@@ -155,13 +155,13 @@ function listCollections(root: string, issues?: StickerIssue[]): string[] {
   for (const name of names) {
     if (name.startsWith('.')) continue;
     if (!isValidCollectionName(name)) {
-      logWarn('stickers: skipped unsafe collection name', name);
+      logDebug('stickers: skipped unsafe collection name', name);
       noteIssue(issues, name, 'invalid collection name');
       continue;
     }
     const dir = path.join(root, name);
     if (!isPlainInside(root, dir, false)) {
-      logWarn('stickers: skipped linked or non-directory collection folder', dir);
+      logDebug('stickers: skipped linked or non-directory collection folder', dir);
       noteIssue(issues, name, 'collection folder is a symlink or not a directory');
       continue;
     }
@@ -275,7 +275,7 @@ function fallbackDescription(key: string): string {
 function readCollection(root: string, collection: string, issues?: StickerIssue[]): StickerEntry[] {
   const collectionDir = path.join(root, collection);
   if (!isPlainInside(root, collectionDir, false)) {
-    logWarn('stickers: collection folder is missing, a symlink, or not a directory', collectionDir);
+    logDebug('stickers: collection folder is missing, a symlink, or not a directory', collectionDir);
     noteIssue(issues, collection, 'collection folder is a symlink or not a directory');
     return [];
   }
@@ -285,13 +285,13 @@ function readCollection(root: string, collection: string, issues?: StickerIssue[
   for (const [rawKey, value] of Object.entries(manifest)) {
     const key = safeFileKey(rawKey);
     if (!key) {
-      logWarn('stickers: skipped unsafe file key in', collection, rawKey);
+      logDebug('stickers: skipped unsafe file key in', collection, rawKey);
       noteIssue(issues, collection, `skipped unsafe file key: ${rawKey}`);
       continue;
     }
     const absolutePath = path.resolve(collectionDir, ...key.split('/'));
     if (!isPlainInside(collectionDir, absolutePath, true)) {
-      logWarn('stickers: skipped missing, linked, or non-file sticker', absolutePath);
+      logDebug('stickers: skipped missing, linked, or non-file sticker', absolutePath);
       noteIssue(issues, collection, `sticker file missing or not a regular file: ${key}`);
       continue;
     }

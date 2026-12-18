@@ -173,26 +173,25 @@ export function createStickerTool(config: ResolvedConfig, ctx: AgentContextLike)
     name: 'sticker_list',
     label: 'Sticker list',
     description:
-      "List stickers from your own workspace. Each result gives a sticker's description and absolute path. To send one, pass its absolute path to your message tool. Steps: (1) call this tool, optionally filtering with collection and keywords; (2) pick a fitting description; (3) stop searching and send that sticker's path. Do not keep paging once you have a good match. Filtering: collection is an exact, case-insensitive collection name. keywords match the description and file name, combined by keywordMode. keywordMode='any' (default, OR) keeps a sticker if any keyword matches — add synonyms to get more results, remove keywords to get fewer. keywordMode='all' (AND) keeps a sticker only if every keyword matches — add keywords to get fewer results, remove keywords to get more. If you get too many results, narrow with collection or keywordMode='all'; if too few, widen as above. Results come in pages; set page to jump to a specific one." + collectionHint,
+      "List stickers from your own workspace. Each result gives a sticker's description and absolute path. To send one, pass its absolute path to your message tool. Steps: (1) call this tool, optionally filtering with collection and keywords; (2) pick a fitting description; (3) stop searching and send that sticker's path. Do not keep paging once you have a good match. Filtering: collection is an exact, case-insensitive collection name. keywords match the description and file name, combined by keywordMode. keywordMode='any' (default, OR) keeps a sticker if any keyword matches — add synonyms to get more results, remove keywords to get fewer. keywordMode='all' (AND) keeps a sticker only if every keyword matches — add keywords to get fewer results, remove keywords to get more. If you get too many results, narrow with collection or keywordMode='all'; if too few, widen as above. Results come in pages; set page to jump to a specific one." + collectionHint + pagesHint,
     parameters: {
       type: 'object',
       properties: {
-        collection: {
-          type: 'string',
-          description: 'Only show stickers in this collection (case-insensitive exact match).' + collectionHint,
-        },
+        collection: { type: 'string', description: 'Exact collection name (case-insensitive).' },
         keywords: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Case-insensitive keywords matched against the description and file name. Combined per keywordMode: with "any" (default), a sticker matches if ANY keyword matches, so add synonyms for more results and remove keywords for fewer; with "all", a sticker matches only if EVERY keyword matches, so add keywords for fewer results and remove keywords for more. At most ' + MAX_KEYWORDS + ' keywords.',
+          description: 'Keywords matched against description and file name; see keywordMode. At most ' + MAX_KEYWORDS + '.',
         },
         keywordMode: {
           type: 'string',
-          description: 'How to combine keywords: use "any" (default, OR) to keep a sticker matching any keyword, or "all" (AND) to keep only stickers matching every keyword. Use "all" when a sticker must satisfy several keywords at once. Any other value is treated as "any".',
+          enum: ['any', 'all'],
+          description: '"any" (default) matches any keyword; "all" requires every keyword.',
         },
         page: {
           type: 'integer',
-          description: 'Page number (1-based); set it on your first call and change it on later calls to browse a different page. Stop paging as soon as a listed sticker fits — send its absolute path instead. Narrow with collection/keywords if the list is too long.' + pagesHint,
+          minimum: 1,
+          description: 'Page number (1-based). Set it on the first call; change it later to browse. Stop paging once a sticker fits.',
         },
       },
       additionalProperties: false,
