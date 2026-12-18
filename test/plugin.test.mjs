@@ -214,7 +214,13 @@ test('sticker_list filters by collection and keywords across all workspace colle
   assert.equal(await count({ keywords: ['no-such-word', 'dazed'] }), 1, 'any matching synonym is enough');
   assert.equal(await count({ keywords: ['dazed', 'strips'] }), 2, 'multiple keywords match the union');
   assert.equal(await count({ keywords: ['not-present'] }), 4, 'no match falls back to a sample capped at five (library has four)');
-  assert.equal(await count({ keywords: [] }), 4, 'empty keyword list means no keyword filter');
+  assert.equal(await count({ keywords: [] }), 4, 'empty keyword list samples the library (4 is under the cap)');
+  const emptyRes = await tool.execute('c', { keywords: [] });
+  assert.match(emptyRes.content[0].text, /No usable keywords were supplied, so no keyword filter was applied/);
+  assert.match(emptyRes.content[0].text, /omit them and use page to see the full library/);
+  const blankRes = await tool.execute('c', { keywords: ['', '  '] });
+  assert.match(blankRes.content[0].text, /No usable keywords were supplied/,
+    'blank strings count as empty keywords');
   assert.equal(await count({ keywords: ['dazed', 'dazed'] }), 1, 'duplicate keywords are deduplicated');
   const many = ['dazed', ...Array.from({ length: 30 }, (_, i) => `word-${i}`)];
   assert.equal(await count({ keywords: many }), 1, 'keywords beyond the cap are dropped but early ones still match');
@@ -254,6 +260,22 @@ test('sticker_list keywordMode any vs all controls conjunction', async () => {
   assert.equal(await count({ keywords: ['cat'], keywordMode: 'all' }), 2, 'all with one keyword equals that keyword');
   assert.equal(await count({ keywords: ['happy', 'cat'], keywordMode: 'bogus' }), 3,
     'invalid mode falls back to any, not all');
+});
+
+test('sticker_list schema leaves value validation to the handler so bad model input is not rejected', async () => {
+  const ws = workspace('lenient-schema');
+  write(path.join(ws.root, 'set', 'stickers.json'), JSON.stringify({ '1.gif': 'happy cat' }));
+  write(path.join(ws.root, 'set', '1.gif'));
+  const tool = createStickerTool(baseConfig(), ws.ctx);
+  const props = tool.parameters.properties;
+
+  assert.equal('enum' in props.keywordMode, false, 'no enum: the host must not reject an unexpected mode');
+  assert.equal('minimum' in props.page, false, 'no minimum: the host must not reject an out-of-range page');
+  assert.match(props.keywordMode.description, /treated as "any"/);
+
+  const res = await tool.execute('k', { keywords: ['happy', 'cat'], keywordMode: 'ALL', page: 0 });
+  assert.equal(res.details.ok, true, 'invalid values are normalized instead of rejected');
+  assert.match(res.content[0].text, /Page note:/);
 });
 
 test('sticker_list narrowing and widening hints follow the current keywordMode', async () => {
@@ -305,6 +327,12 @@ test('sticker_list no-match sample is deterministic, capped at five and covers e
   assert.match(first.text, /collection=aa \| desc=aa-1 \|/, 'first sticker of aa');
   assert.match(first.text, /collection=bb \| desc=bb-1 \|/, 'first sticker of bb');
   assert.match(first.text, /Showing up to 5 examples/);
+
+  // Empty keywords take the same bounded sample instead of dumping the whole library.
+  const empty = await tool.execute('c', { keywords: [] });
+  const emptyKeys = empty.content[0].text.match(/^- collection=([^ ]+) \|/gm) ?? [];
+  assert.equal(emptyKeys.length, 5, 'empty keywords sample is capped at five, not all eight');
+  assert.match(empty.content[0].text, /No usable keywords were supplied/);
 });
 
 test('sticker_list page selects a page and clamps out-of-range numbers', async () => {
@@ -332,12 +360,25 @@ test('sticker_list page selects a page and clamps out-of-range numbers', async (
 
   const p4 = await descs({ page: 99 });
   assert.match(p4.text, /page 4 of 4/, 'out-of-range page clamps to last page');
+  assert.match(p4.text, /Page note: Requested page 99 is out of range \(1\.\.4\); showing page 4\./,
+    'clamped page is explained to the model');
 
   const p0 = await descs({ page: 0 });
   assert.match(p0.text, /page 1 of 4/, 'zero clamps to first page');
+  assert.match(p0.text, /Page note: Requested page 0 is out of range \(1\.\.4\); showing page 1\./);
 
   const bad = await descs({ page: 'abc' });
   assert.match(bad.text, /page 1 of 4/, 'invalid page falls back to first page');
+  assert.match(bad.text, /Page note: page=abc is not a valid page; showing page 1\./);
+
+  // A page note is emitted even when the library is a single page (paged line is absent).
+  const one = workspace('one-page');
+  write(path.join(one.root, 'set', 'stickers.json'), JSON.stringify({ '1.gif': 'solo' }));
+  write(path.join(one.root, 'set', '1.gif'));
+  const oneTool = createStickerTool(baseConfig(), one.ctx);
+  const over = await oneTool.execute('p', { page: 2 });
+  assert.match(over.content[0].text, /Page note: Requested page 2 is out of range \(1\.\.1\); showing page 1\./);
+  assert.equal(/This is page/.test(over.content[0].text), false, 'single page emits no paged line');
 });
 
 test('sticker_list page schema lists per-collection pages and paging works within a collection', async () => {
